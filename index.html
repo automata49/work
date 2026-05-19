@@ -37,14 +37,13 @@ details summary { cursor: pointer; font-weight: bold; padding: 4px 0; }
 .badge.partial { background: #fff3cd; color: #856404; }
 .badge.none { background: #f8d7da; color: #721c24; }
 .info-banner { background: #e7f3ff; border-left: 4px solid #2196F3; padding: 10px 14px; margin-bottom: 15px; border-radius: 4px; color: #0d47a1; font-size: 14px; }
-/* [수정1] 단일품종 모드 배너 */
-.mode-banner { background: #fff8e1; border-left: 4px solid #ff9800; padding: 10px 14px; margin-bottom: 15px; border-radius: 4px; color: #7b5200; font-size: 14px; }
+.rule-banner { background: #f0fdf4; border-left: 4px solid #22c55e; padding: 10px 14px; margin-bottom: 15px; border-radius: 4px; color: #14532d; font-size: 14px; }
 </style>
 </head>
 <body>
 
 <h1>컨테이너 적재 3D 시뮬레이터 v2.0</h1>
-<p class="subtitle">다품종 단일품종 선택 적재 지원 · Extreme Point 알고리즘</p>
+<p class="subtitle">품목별 그룹핑 혼적 · Extreme Point 알고리즘</p>
 
 <!-- ===== 1. 컨테이너 ===== -->
 <div class="section">
@@ -73,7 +72,8 @@ details summary { cursor: pointer; font-weight: bold; padding: 4px 0; }
 <div class="section">
   <h2>2. 화물 박스 입력 및 수정</h2>
   <div class="info-banner">
-    서로 다른 치수·무게의 품목을 자유롭게 추가하세요. 아래 <strong>적재 모드</strong>에서 혼적/단일품종을 선택할 수 있습니다.
+    서로 다른 치수·무게의 품목을 자유롭게 추가하세요.
+    한 컨테이너에 여러 품목이 들어갈 수 있으며, <strong>같은 품목끼리 먼저 그룹핑</strong>하여 적재합니다.
   </div>
 
   <label>박스 이름</label>
@@ -90,7 +90,6 @@ details summary { cursor: pointer; font-weight: bold; padding: 4px 0; }
   <label>박스당 무게 (kg)</label>
   <input type="number" id="boxWeight" value="0" step="0.1">
 
-  <!-- [수정1] Width × Length 바닥 추가 -->
   <label><strong>화물 바닥 설정 (필요한 옵션만 체크)</strong></label>
   <div class="orientation">
     <div class="orient-item">
@@ -128,7 +127,7 @@ details summary { cursor: pointer; font-weight: bold; padding: 4px 0; }
 
   <table id="boxTable">
     <thead><tr>
-      <th>색상</th><th>이름</th><th>치수(mm)</th><th>수량</th><th>무게(kg)</th>
+      <th>색상</th><th>이름</th><th>치수(mm)</th><th>수량</th><th>무게(kg/개)</th>
       <th>총 체적(㎥)</th><th>총 중량(kg)</th><th>허용 바닥 면</th><th>작업</th>
     </tr></thead>
     <tbody></tbody>
@@ -136,40 +135,14 @@ details summary { cursor: pointer; font-weight: bold; padding: 4px 0; }
   <div id="boxTotals" style="margin-top:10px; font-weight:bold; color:#333;"></div>
 </div>
 
-<!-- ===== 3. 적재 모드 선택 ===== -->
+<!-- ===== 3. 실행 ===== -->
 <div class="section">
-  <h2>3. 적재 모드 선택</h2>
-
-  <!-- [수정2] 단일품종 그룹핑 모드 UI -->
-  <div style="display:flex; gap:20px; flex-wrap:wrap; align-items:flex-start;">
-
-    <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:16px;">
-      <input type="radio" name="packMode" id="modeMixed" value="mixed" checked
-        onchange="onModeChange()" style="width:18px;height:18px;">
-      <span>
-        <strong>다품종 혼적</strong><br>
-        <span style="font-size:13px; color:#555;">여러 품목을 한 컨테이너에 섞어서 적재 (체적 효율 최대화)</span>
-      </span>
-    </label>
-
-    <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:16px;">
-      <input type="radio" name="packMode" id="modeSingle" value="single"
-        onchange="onModeChange()" style="width:18px;height:18px;">
-      <span>
-        <strong>단일품종 그룹핑</strong><br>
-        <span style="font-size:13px; color:#555;">같은 품목끼리만 같은 컨테이너에 적재 (실운영 표준)</span>
-      </span>
-    </label>
-
+  <div class="rule-banner">
+    📦 <strong>적재 규칙:</strong>
+    한 컨테이너에 다품목 혼적 가능 &nbsp;|&nbsp;
+    <strong>박스당 무게가 무거운 품목부터 우선 그룹핑</strong> → 같은 품목을 최대한 채운 뒤 다음 품목 순서로 적재
   </div>
-  <div id="modeBanner" style="display:none; margin-top:12px;" class="mode-banner">
-    ⚠ <strong>단일품종 그룹핑 모드:</strong> 각 컨테이너는 하나의 품목만 담습니다.
-    품목 수보다 컨테이너가 부족하면 미적재 박스가 발생할 수 있습니다.
-  </div>
-
-  <div style="margin-top:18px;">
-    <button onclick="runSimulation()" style="font-size:20px; padding:15px 50px;">▶ 3D 시뮬레이션 실행</button>
-  </div>
+  <button onclick="runSimulation()" style="font-size:20px; padding:15px 50px;">▶ 3D 시뮬레이션 실행</button>
 </div>
 
 <!-- ===== 결과 ===== -->
@@ -204,12 +177,6 @@ const COLOR_PALETTE = [
 let containerList = [];
 let boxes = [];
 let editingIndex = -1;
-
-// ==================== 모드 변경 ====================
-function onModeChange() {
-  const isSingle = document.getElementById('modeSingle').checked;
-  document.getElementById('modeBanner').style.display = isSingle ? 'block' : 'none';
-}
 
 // ==================== 컨테이너 관리 ====================
 function addContainers() {
@@ -247,14 +214,11 @@ function readBoxForm() {
   const h = parseInt(document.getElementById("boxH").value);
   const qty = parseInt(document.getElementById("boxQty").value);
   const weight = parseFloat(document.getElementById("boxWeight").value) || 0;
-
-  // [수정1] WL 체크박스 포함
   const allowedBases = [];
   if (document.getElementById("baseLW").checked) allowedBases.push("LW");
   if (document.getElementById("baseWL").checked) allowedBases.push("WL");
   if (document.getElementById("baseWH").checked) allowedBases.push("WH");
   if (document.getElementById("baseHL").checked) allowedBases.push("HL");
-
   if (!l || !w || !h || !qty) { alert("치수와 수량을 입력하세요."); return null; }
   if (allowedBases.length === 0) { alert("최소 하나의 바닥 면을 허용해주세요."); return null; }
   return {name, l, w, h, qty, weight, allowedBases};
@@ -391,29 +355,21 @@ function loadSampleData() {
 }
 
 // ==================== 방향 생성 ====================
-// [수정1] WL은 LW와 동일한 두 방향을 허용하되, 90도 회전 포함 — LW와 동일 처리
-// 실제로 LW는 (L,W,H)와 (W,L,H)를 허용하고
-// WL은 동일한 면(Width×Length)이지만 체크박스를 별도로 두어 사용자가 명시적으로 선택
 function getAllowedOrientations(box) {
   const {l,w,h,allowedBases} = box;
   const orients = [];
-  // LW 바닥: (L×W), (W×L)
   if (allowedBases.includes("LW")) {
-    orients.push({baseX:l, baseY:w, height:h});  // L방향 → x, W방향 → y
-    orients.push({baseX:w, baseY:l, height:h});  // 90도 회전
+    orients.push({baseX:l, baseY:w, height:h});
+    orients.push({baseX:w, baseY:l, height:h});
   }
-  // WL 바닥: (W×L) — LW와 물리적으로 같은 면이지만 사용자가 원하면 포함
-  // 중복 추가를 피하되, LW가 없을 때만 추가
   if (allowedBases.includes("WL") && !allowedBases.includes("LW")) {
     orients.push({baseX:w, baseY:l, height:h});
     orients.push({baseX:l, baseY:w, height:h});
   }
-  // WH 바닥: Width×Height가 바닥
   if (allowedBases.includes("WH")) {
     orients.push({baseX:w, baseY:h, height:l});
     orients.push({baseX:h, baseY:w, height:l});
   }
-  // HL 바닥: Height×Length가 바닥
   if (allowedBases.includes("HL")) {
     orients.push({baseX:h, baseY:l, height:w});
     orients.push({baseX:l, baseY:h, height:w});
@@ -441,22 +397,31 @@ function supportRatio(newBox, placed) {
   return supported/baseArea;
 }
 
-// ==================== 핵심 적재 엔진 (Extreme Point) ====================
-// singleBoxIdx: 지정되면 해당 품목만 적재 (단일품종 모드)
-function packContainer(container, remainingBoxes, singleBoxIdx=null) {
+// ==================== 핵심 적재 엔진 ====================
+// 정렬 기준:
+//   1순위 - 품목별 그룹핑: 박스당 무게 내림차순 (무거운 품목 먼저)
+//   2순위 - 같은 품목 내에서: 부피 내림차순 (큰 박스 먼저)
+// → 무거운 품목A를 컨테이너 앞쪽부터 가득 채운 뒤
+//   남은 공간에 다음 무거운 품목B, 그 다음 품목C 순서로 그룹핑 적재
+function packContainer(container, remainingBoxes) {
   const {L,W,H,maxKg} = container;
   const placed=[];
   let currentWeight=0;
   const placedByIdx={};
 
-  // 아이템 큐 생성
+  // ── 정렬: 품목 무게 내림차순 → 같은 품목 내 부피 내림차순 ──
   const items=[];
   remainingBoxes.forEach((box,idx)=>{
-    // [수정2] 단일품종 모드: 지정된 품목 외 건너뜀
-    if (singleBoxIdx!==null && idx!==singleBoxIdx) return;
     for (let i=0;i<box.qty;i++) items.push({box,idx});
   });
-  items.sort((a,b)=>(b.box.l*b.box.w*b.box.h)-(a.box.l*a.box.w*a.box.h));
+  items.sort((a,b) => {
+    // 1순위: 박스당 무게 내림차순 (무거운 품목 먼저)
+    if (b.box.weight !== a.box.weight) return b.box.weight - a.box.weight;
+    // 2순위: 같은 품목끼리 묶기 위해 idx 오름차순
+    if (a.idx !== b.idx) return a.idx - b.idx;
+    // 3순위: 같은 품목 내 부피 내림차순
+    return (b.box.l*b.box.w*b.box.h) - (a.box.l*a.box.w*a.box.h);
+  });
 
   let extremePoints=[{x:0,y:0,z:0}];
   const MIN_SUPPORT=0.7;
@@ -549,15 +514,12 @@ function runSimulation() {
     alert("컨테이너와 화물을 모두 추가해주세요."); return;
   }
 
-  const isSingleMode = document.getElementById('modeSingle').checked; // [수정2]
-
   const initialQty = boxes.map(b=>b.qty);
   let remainingBoxes = boxes.map(b=>({...b,allowedBases:[...b.allowedBases]}));
 
-  // 컨테이너 목록 펼치기 (flat)
   const containerSlots=[];
   containerList.forEach(cont=>{
-    for (let i=0;i<cont.qty;i++) containerSlots.push({...cont, slotIdx:containerSlots.length});
+    for (let i=0;i<cont.qty;i++) containerSlots.push({...cont});
   });
 
   let allResults=[];
@@ -567,54 +529,27 @@ function runSimulation() {
   let totalSceneWidth=0;
   const shownLegend=new Set();
 
-  if (!isSingleMode) {
-    // ── 다품종 혼적 모드 (기존 동작) ─────────────────────────────
-    containerSlots.forEach((cont,i) => {
-      const cInfo=CONTAINERS[cont.key];
-      const container={L:cInfo.L,W:cInfo.W,H:cInfo.H,maxKg:cont.maxKg};
-      const result=packContainer(container,remainingBoxes,null);
-      const cLabel=`${cInfo.name} #${i+1}`;
-      allResults.push({name:cLabel,key:cont.key,...result});
-      totalPacked+=result.packed.length;
-      addContainerTraces(traces,result,cInfo,offsetX,shownLegend,cLabel);
-      offsetX+=cInfo.L+3000;
-    });
-    totalSceneWidth=offsetX;
-
-  } else {
-    // ── [수정2] 단일품종 그룹핑 모드 ─────────────────────────────
-    // 품목별로 컨테이너를 순서대로 배정
-    // 남은 박스가 있는 품목 순서대로, 컨테이너 슬롯을 순서대로 사용
-    let slotCursor=0;
-
-    for (let bIdx=0;bIdx<boxes.length;bIdx++) {
-      // 해당 품목이 모두 적재될 때까지 컨테이너 반복 사용
-      while (remainingBoxes[bIdx].qty>0 && slotCursor<containerSlots.length) {
-        const cont=containerSlots[slotCursor++];
-        const cInfo=CONTAINERS[cont.key];
-        const container={L:cInfo.L,W:cInfo.W,H:cInfo.H,maxKg:cont.maxKg};
-        const result=packContainer(container,remainingBoxes,bIdx);
-        const cLabel=`${cInfo.name} #${slotCursor} [${boxes[bIdx].name}]`;
-        allResults.push({name:cLabel,key:cont.key,...result});
-        totalPacked+=result.packed.length;
-        addContainerTraces(traces,result,cInfo,offsetX,shownLegend,cLabel);
-        offsetX+=cInfo.L+3000;
-      }
-    }
-    totalSceneWidth=offsetX||1;
-  }
+  containerSlots.forEach((cont,i) => {
+    const cInfo=CONTAINERS[cont.key];
+    const container={L:cInfo.L,W:cInfo.W,H:cInfo.H,maxKg:cont.maxKg};
+    const result=packContainer(container,remainingBoxes);
+    const cLabel=`${cInfo.name} #${i+1}`;
+    allResults.push({name:cLabel,key:cont.key,...result});
+    totalPacked+=result.packed.length;
+    addContainerTraces(traces,result,cInfo,offsetX,shownLegend);
+    offsetX+=cInfo.L+3000;
+  });
+  totalSceneWidth=offsetX||1;
 
   // ==================== 결과 요약 ====================
   const totalRequested=initialQty.reduce((a,b)=>a+b,0);
   const totalUnpacked=remainingBoxes.reduce((s,b)=>s+b.qty,0);
   const overallPackedPct=((totalPacked/totalRequested)*100).toFixed(1);
 
-  const modeLabel=isSingleMode
-    ? '<span style="background:#fff3cd;color:#7b5200;padding:2px 8px;border-radius:10px;font-size:13px;">단일품종 그룹핑</span>'
-    : '<span style="background:#d4edda;color:#155724;padding:2px 8px;border-radius:10px;font-size:13px;">다품종 혼적</span>';
+  // 실제 적재 순서(무게 내림차순) 표시용
+  const sortedByWeight=[...boxes.map((b,i)=>({...b,origIdx:i}))].sort((a,b)=>b.weight-a.weight);
 
   let summaryHTML=`
-    <div style="margin-bottom:10px;">적재 모드: ${modeLabel}</div>
     <div style="margin-bottom:20px;">
       <div class="stat-card"><div class="label">총 적재 박스</div>
         <div class="value">${totalPacked.toLocaleString()} / ${totalRequested.toLocaleString()}</div></div>
@@ -626,30 +561,39 @@ function runSimulation() {
         <div class="value" style="color:${totalUnpacked>0?'#dc3545':'#28a745'};">${totalUnpacked.toLocaleString()}개</div></div>
     </div>`;
 
-  summaryHTML+=`<h3>품목별 적재 결과</h3>
+  // 품목별 결과: 무게 내림차순으로 표시
+  summaryHTML+=`<h3>품목별 적재 결과 <span style="font-size:13px;font-weight:normal;color:#555;">(박스당 무게 무거운 순으로 우선 적재)</span></h3>
     <table><thead><tr>
-      <th>색상</th><th>품목</th><th>요청</th><th>적재</th><th>미적재</th><th>적재율</th><th>상태</th>
+      <th>적재순서</th><th>색상</th><th>품목</th><th>무게(kg/개)</th><th>요청</th><th>적재</th><th>미적재</th><th>적재율</th><th>상태</th>
     </tr></thead><tbody>`;
-  boxes.forEach((b,idx)=>{
+
+  sortedByWeight.forEach((b,rank)=>{
+    const idx=b.origIdx;
     const req=initialQty[idx], unp=remainingBoxes[idx].qty, pkd=req-unp;
     const pct=req>0?((pkd/req)*100).toFixed(1):0;
     const badge=pkd===req?'<span class="badge full">완전 적재</span>':
                  pkd===0 ?'<span class="badge none">적재 실패</span>':
                            '<span class="badge partial">부분 적재</span>';
     summaryHTML+=`<tr>
+      <td><strong>${rank+1}순위</strong></td>
       <td><span class="color-swatch" style="background:${b.color}"></span></td>
-      <td>${b.name}</td><td>${req}</td><td>${pkd}</td><td>${unp}</td>
+      <td>${b.name}</td><td>${b.weight} kg</td>
+      <td>${req}</td><td>${pkd}</td><td>${unp}</td>
       <td>${pct}%</td><td>${badge}</td></tr>`;
   });
   summaryHTML+=`</tbody></table>`;
 
   summaryHTML+=`<h3 style="margin-top:25px;">컨테이너별 결과</h3>
     <table><thead><tr>
-      <th>컨테이너</th><th>적재 박스</th><th>체적 활용률</th><th>사용 중량</th><th>중량 활용률</th><th>품목 구성</th>
+      <th>컨테이너</th><th>적재 박스</th><th>체적 활용률</th><th>사용 중량</th><th>중량 활용률</th><th>품목 구성 (무게순)</th>
     </tr></thead><tbody>`;
   allResults.forEach(r=>{
-    const composition=Object.keys(r.placedByIdx).map(idx=>
-      `<span class="color-swatch" style="background:${boxes[idx].color}"></span> ${boxes[idx].name}×${r.placedByIdx[idx]}`
+    // 품목 구성도 무게 내림차순으로 표시
+    const compositionItems = Object.keys(r.placedByIdx)
+      .map(idx=>({idx:parseInt(idx), cnt:r.placedByIdx[idx], weight:boxes[idx].weight}))
+      .sort((a,b)=>b.weight-a.weight);
+    const composition=compositionItems.map(item=>
+      `<span class="color-swatch" style="background:${boxes[item.idx].color}"></span> ${boxes[item.idx].name}×${item.cnt}`
     ).join(' &nbsp; ')||'<span style="color:#999;">(비어있음)</span>';
     const cInfo=CONTAINERS[r.key];
     summaryHTML+=`<tr>
@@ -684,7 +628,7 @@ function runSimulation() {
 }
 
 // ==================== 트레이스 추가 헬퍼 ====================
-function addContainerTraces(traces,result,cInfo,offsetX,shownLegend,cLabel) {
+function addContainerTraces(traces,result,cInfo,offsetX,shownLegend) {
   // 컨테이너 외곽
   traces.push({
     type:'mesh3d', name:'Container', showlegend:false, hoverinfo:'skip',
@@ -716,7 +660,6 @@ function addContainerTraces(traces,result,cInfo,offsetX,shownLegend,cLabel) {
       hovertext:`${p.name}<br>위치: (${p.x}, ${p.y}, ${p.z})<br>크기: ${p.dx}×${p.dy}×${p.dz}`,
       hoverinfo:'text'
     });
-
     traces.push(makeBoxEdgeTrace(p.x+offsetX,p.y,p.z,p.dx,p.dy,p.dz,p.name));
   });
 }
