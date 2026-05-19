@@ -2,55 +2,61 @@
 <html lang="ko">
 <head>
     <meta charset="UTF-8">
-    <title>컨테이너 적재 3D 시뮬레이터_v1.0</title>
+    <title>컨테이너 적재 3D 시뮬레이터_v2.0 (다품종 혼적)</title>
     <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
     <style>
-        body { 
-            font-family: Arial, sans-serif; 
-            margin: 20px; 
-            background: #f9f9f9; 
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background: #f9f9f9;
         }
-        h1 { 
-            text-align: center; 
-            color: #333; 
+        h1 {
+            text-align: center;
+            color: #333;
         }
-        .section { 
-            background: white; 
-            padding: 20px; 
-            margin: 20px 0; 
-            border-radius: 10px; 
-            box-shadow: 0 3px 15px rgba(0,0,0,0.1); 
+        .subtitle {
+            text-align: center;
+            color: #666;
+            margin-top: -10px;
+            margin-bottom: 20px;
         }
-        label { 
-            display: block; 
-            margin: 12px 0 6px; 
-            font-weight: bold; 
+        .section {
+            background: white;
+            padding: 20px;
+            margin: 20px 0;
+            border-radius: 10px;
+            box-shadow: 0 3px 15px rgba(0,0,0,0.1);
         }
-        input, select, button { 
-            padding: 10px; 
-            font-size: 16px; 
-            margin-right: 10px; 
-            border-radius: 5px; 
-            border: 1px solid #ccc; 
+        label {
+            display: block;
+            margin: 12px 0 6px;
+            font-weight: bold;
         }
-        table { 
-            width: 100%; 
-            border-collapse: collapse; 
-            margin: 15px 0; 
+        input, select, button, textarea {
+            padding: 10px;
+            font-size: 16px;
+            margin-right: 10px;
+            border-radius: 5px;
+            border: 1px solid #ccc;
+            font-family: inherit;
         }
-        th, td { 
-            border: 1px solid #ddd; 
-            padding: 10px; 
-            text-align: center; 
+        textarea { font-family: 'Consolas', monospace; font-size: 14px; }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 15px 0;
         }
-        th { 
-            background: #f0f0f0; 
+        th, td {
+            border: 1px solid #ddd;
+            padding: 10px;
+            text-align: center;
         }
-        button { 
-            background: #007bff; 
-            color: white; 
-            border: none; 
-            cursor: pointer; 
+        th { background: #f0f0f0; }
+        button {
+            background: #007bff;
+            color: white;
+            border: none;
+            cursor: pointer;
         }
         button:hover { background: #0056b3; }
         button.edit { background: #28a745; }
@@ -59,28 +65,76 @@
         button.del:hover { background: #c82333; }
         button.apply { background: #ffc107; color: black; }
         button.apply:hover { background: #e0a800; }
-        .orientation { 
-            display: flex; 
-            align-items: center; 
-            gap: 30px; 
-            margin: 15px 0; 
-            flex-wrap: wrap; 
+        button.gray { background: #6c757d; }
+        button.gray:hover { background: #5a6268; }
+        .orientation {
+            display: flex;
+            align-items: center;
+            gap: 30px;
+            margin: 15px 0;
+            flex-wrap: wrap;
         }
         .orient-item { text-align: center; }
         .orient-item label { font-weight: normal; margin-top: 8px; display: block; }
         #result { display: none; }
         #plot { width: 100%; height: 780px; margin-top: 20px; }
+        details {
+            margin-top: 15px;
+            background: #f7f9fc;
+            padding: 12px 16px;
+            border-radius: 8px;
+            border: 1px solid #e0e6ef;
+        }
+        details summary { cursor: pointer; font-weight: bold; padding: 4px 0; }
+        .color-swatch {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border-radius: 4px;
+            border: 1px solid #999;
+            vertical-align: middle;
+        }
+        .stat-card {
+            display: inline-block;
+            background: #f0f6ff;
+            border-left: 4px solid #007bff;
+            padding: 10px 18px;
+            margin: 5px 8px 5px 0;
+            border-radius: 4px;
+        }
+        .stat-card .label { font-size: 12px; color: #666; }
+        .stat-card .value { font-size: 20px; font-weight: bold; color: #007bff; }
+        .badge {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: bold;
+        }
+        .badge.full { background: #d4edda; color: #155724; }
+        .badge.partial { background: #fff3cd; color: #856404; }
+        .badge.none { background: #f8d7da; color: #721c24; }
+        .info-banner {
+            background: #e7f3ff;
+            border-left: 4px solid #2196F3;
+            padding: 10px 14px;
+            margin-bottom: 15px;
+            border-radius: 4px;
+            color: #0d47a1;
+            font-size: 14px;
+        }
     </style>
 </head>
 <body>
-    <h1>컨테이너 적재 3D 시뮬레이터</h1>
+    <h1>컨테이너 적재 3D 시뮬레이터 v2.0</h1>
+    <p class="subtitle">다품종 혼적(Mixed-Product Packing) 지원 · Extreme Point 알고리즘</p>
 
     <div class="section">
     <h2>1. 사용할 컨테이너 추가</h2>
     <select id="containerSelect">
         <option value="20DC">20DC - 20ft Dry</option>
         <option value="40DC">40DC - 40ft Dry</option>
-        <option value="40HC" selected>40HC - 40ft High Cube (추천)</option>   <!-- 기본값으로 변경 -->
+        <option value="40HC" selected>40HC - 40ft High Cube (추천)</option>
         <option value="45HC">45HC - 45ft High Cube</option>
         <option value="20RF">20RF - 20ft Reefer</option>
         <option value="40RF">40RF - 40ft Reefer HC</option>
@@ -89,10 +143,7 @@
         <option value="53RF">53RF - 53ft Reefer (US)</option>
     </select>
     <input type="number" id="containerQty" value="1" min="1" style="width:80px;">
-    
-    <!-- 40HC의 기본 최대 적재 중량을 미리 넣어줌 (필요시 수정 가능) -->
     <input type="number" id="containerMaxKg" value="" placeholder="최대 적재 중량(kg)" style="width:200px;">
-    
     <button onclick="addContainers()">컨테이너 추가</button>
 
     <table id="containerTable">
@@ -102,7 +153,11 @@
     </div>
 
     <div class="section">
-        <h2>2. 화물 박스 입력 및 수정</h2>
+        <h2>2. 화물 박스 입력 및 수정 <span style="font-size:14px; color:#28a745; font-weight:normal;">(다품종 혼적 지원)</span></h2>
+        <div class="info-banner">
+            서로 다른 치수·무게의 품목을 자유롭게 추가하세요. v2.0은 Extreme Point 알고리즘으로 한 컨테이너 안에서 다품종을 혼적합니다.
+        </div>
+
         <label>박스 이름</label>
         <input type="text" id="boxName" placeholder="예: Cargo1">
 
@@ -134,14 +189,29 @@
         <button id="applyBtn" class="apply" onclick="applyEdit()" style="display:none;">화물 수정 적용</button>
         <button onclick="cancelEdit()" id="cancelBtn" style="display:none;">취소</button>
 
+        <details>
+            <summary>여러 품목 일괄 입력 (Excel/CSV 붙여넣기)</summary>
+            <p style="margin:10px 0; color:#555;">
+                형식 (한 줄에 한 품목, 쉼표 또는 탭 구분):<br>
+                <code>이름, 길이(mm), 너비(mm), 높이(mm), 수량, 무게(kg)</code>
+            </p>
+            <textarea id="bulkInput" rows="6" style="width:100%; box-sizing:border-box;" placeholder="Cargo1, 1200, 800, 1000, 10, 50&#10;Cargo2, 600, 400, 500, 20, 15&#10;Cargo3, 1000, 1000, 800, 5, 100"></textarea>
+            <div style="margin-top:10px;">
+                <button onclick="bulkAddBoxes()">일괄 추가</button>
+                <button class="gray" onclick="loadSampleData()">샘플 다품종 데이터 불러오기</button>
+                <button class="del" onclick="clearAllBoxes()">전체 삭제</button>
+            </div>
+        </details>
+
         <table id="boxTable">
-            <thead><tr><th>이름</th><th>치수(mm)</th><th>수량</th><th>무게(kg)</th><th>허용 바닥 면</th><th>작업</th></tr></thead>
+            <thead><tr><th>색상</th><th>이름</th><th>치수(mm)</th><th>수량</th><th>무게(kg)</th><th>총 체적(㎥)</th><th>총 중량(kg)</th><th>허용 바닥 면</th><th>작업</th></tr></thead>
             <tbody></tbody>
         </table>
+        <div id="boxTotals" style="margin-top:10px; font-weight:bold; color:#333;"></div>
     </div>
 
     <div class="section">
-        <button onclick="runSimulation()" style="font-size:20px; padding:15px 50px;">▶ 3D 시뮬레이션 실행</button>
+        <button onclick="runSimulation()" style="font-size:20px; padding:15px 50px;">▶ 3D 다품종 혼적 시뮬레이션 실행</button>
     </div>
 
     <div class="section" id="result">
@@ -163,6 +233,15 @@ const CONTAINERS = {
     "53DR": {name: "53ft Truck",        L: 16053, W: 2553, H: 2794, defaultMaxKg: 20000},
     "53RF": {name: "53ft Reefer",       L: 15697, W: 2477, H: 2616, defaultMaxKg: 19500},
 };
+
+// 다품종 구분을 위한 distinct 색상 팔레트
+const COLOR_PALETTE = [
+    '#FF6B6B', '#4ECDC4', '#45B7D1', '#FFA07A', '#98D8C8',
+    '#F7DC6F', '#BB8FCE', '#85C1E2', '#F8B739', '#52BE80',
+    '#EC7063', '#5DADE2', '#F4D03F', '#AF7AC5', '#48C9B0',
+    '#E59866', '#5499C7', '#A569BD', '#45B39D', '#F5B041',
+    '#FF6B9D', '#C44569', '#7BED9F', '#70A1FF', '#5352ED'
+];
 
 let containerList = [];
 let boxes = [];
@@ -205,7 +284,11 @@ function removeContainer(i) {
 }
 
 // ==================== 화물 박스 관리 ====================
-function addBox() {
+function getNextColor() {
+    return COLOR_PALETTE[boxes.length % COLOR_PALETTE.length];
+}
+
+function readBoxForm() {
     const name = document.getElementById("boxName").value.trim() || "Cargo" + (boxes.length + 1);
     const l = parseInt(document.getElementById("boxL").value);
     const w = parseInt(document.getElementById("boxW").value);
@@ -218,10 +301,17 @@ function addBox() {
     if (document.getElementById("baseWH").checked) allowedBases.push("WH");
     if (document.getElementById("baseHL").checked) allowedBases.push("HL");
 
-    if (!l || !w || !h || !qty) return alert("치수와 수량을 입력하세요.");
-    if (allowedBases.length === 0) return alert("최소 하나의 바닥 면을 허용해주세요.");
+    if (!l || !w || !h || !qty) { alert("치수와 수량을 입력하세요."); return null; }
+    if (allowedBases.length === 0) { alert("최소 하나의 바닥 면을 허용해주세요."); return null; }
 
-    boxes.push({name, l, w, h, qty, weight, allowedBases});
+    return {name, l, w, h, qty, weight, allowedBases};
+}
+
+function addBox() {
+    const data = readBoxForm();
+    if (!data) return;
+    data.color = getNextColor();
+    boxes.push(data);
     updateBoxTable();
     clearForm();
 }
@@ -229,18 +319,15 @@ function addBox() {
 function editBox(index) {
     const box = boxes[index];
     editingIndex = index;
-
     document.getElementById("boxName").value = box.name;
     document.getElementById("boxL").value = box.l;
     document.getElementById("boxW").value = box.w;
     document.getElementById("boxH").value = box.h;
     document.getElementById("boxQty").value = box.qty;
     document.getElementById("boxWeight").value = box.weight;
-
     document.getElementById("baseLW").checked = box.allowedBases.includes("LW");
     document.getElementById("baseWH").checked = box.allowedBases.includes("WH");
     document.getElementById("baseHL").checked = box.allowedBases.includes("HL");
-
     document.getElementById("addBtn").style.display = "none";
     document.getElementById("applyBtn").style.display = "inline-block";
     document.getElementById("cancelBtn").style.display = "inline-block";
@@ -248,23 +335,10 @@ function editBox(index) {
 
 function applyEdit() {
     if (editingIndex === -1) return;
-    // addBox()와 동일한 로직
-    const name = document.getElementById("boxName").value.trim() || "Cargo" + editingIndex;
-    const l = parseInt(document.getElementById("boxL").value);
-    const w = parseInt(document.getElementById("boxW").value);
-    const h = parseInt(document.getElementById("boxH").value);
-    const qty = parseInt(document.getElementById("boxQty").value);
-    const weight = parseFloat(document.getElementById("boxWeight").value) || 0;
-
-    const allowedBases = [];
-    if (document.getElementById("baseLW").checked) allowedBases.push("LW");
-    if (document.getElementById("baseWH").checked) allowedBases.push("WH");
-    if (document.getElementById("baseHL").checked) allowedBases.push("HL");
-
-    if (!l || !w || !h || !qty) return alert("치수와 수량을 입력하세요.");
-    if (allowedBases.length === 0) return alert("최소 하나의 바닥 면을 허용해주세요.");
-
-    boxes[editingIndex] = {name, l, w, h, qty, weight, allowedBases};
+    const data = readBoxForm();
+    if (!data) return;
+    data.color = boxes[editingIndex].color; // 색상 유지
+    boxes[editingIndex] = data;
     updateBoxTable();
     cancelEdit();
 }
@@ -292,13 +366,20 @@ function clearForm() {
 function updateBoxTable() {
     const tbody = document.querySelector("#boxTable tbody");
     tbody.innerHTML = "";
+    let totalVol = 0, totalWeight = 0, totalQty = 0;
     boxes.forEach((b, i) => {
+        const vol = (b.l * b.w * b.h * b.qty) / 1e9; // mm³ → m³
+        const tw = b.weight * b.qty;
+        totalVol += vol; totalWeight += tw; totalQty += b.qty;
         const tr = document.createElement("tr");
         tr.innerHTML = `
+            <td><span class="color-swatch" style="background:${b.color}"></span></td>
             <td>${b.name}</td>
             <td>${b.l}×${b.w}×${b.h}</td>
             <td>${b.qty}</td>
             <td>${b.weight}</td>
+            <td>${vol.toFixed(3)}</td>
+            <td>${tw.toFixed(1)}</td>
             <td>${b.allowedBases.join(', ')}</td>
             <td>
                 <button class="edit" onclick="editBox(${i})">수정</button>
@@ -306,6 +387,8 @@ function updateBoxTable() {
             </td>`;
         tbody.appendChild(tr);
     });
+    document.getElementById("boxTotals").innerHTML = boxes.length === 0 ? "" :
+        `합계: 품목 ${boxes.length}종 · 박스 ${totalQty.toLocaleString()}개 · 체적 ${totalVol.toFixed(3)} ㎥ · 중량 ${totalWeight.toFixed(1)} kg`;
 }
 
 function removeBox(i) {
@@ -315,106 +398,211 @@ function removeBox(i) {
     }
 }
 
-// ==================== 적재 알고리즘 ====================
+function clearAllBoxes() {
+    if (boxes.length === 0) return;
+    if (confirm(`${boxes.length}개 품목을 모두 삭제하시겠습니까?`)) {
+        boxes = [];
+        updateBoxTable();
+    }
+}
+
+// ==================== 일괄 입력 / 샘플 데이터 ====================
+function bulkAddBoxes() {
+    const text = document.getElementById("bulkInput").value.trim();
+    if (!text) { alert("입력 데이터가 없습니다."); return; }
+    const lines = text.split(/\r?\n/).filter(l => l.trim());
+    let added = 0, skipped = 0;
+    for (const line of lines) {
+        const parts = line.split(/[,\t]/).map(s => s.trim());
+        if (parts.length < 5) { skipped++; continue; }
+        const [name, lStr, wStr, hStr, qtyStr, weightStr] = parts;
+        const l = parseInt(lStr), w = parseInt(wStr), h = parseInt(hStr);
+        const qty = parseInt(qtyStr), weight = parseFloat(weightStr || "0");
+        if (!l || !w || !h || !qty) { skipped++; continue; }
+        boxes.push({
+            name: name || `Cargo${boxes.length + 1}`,
+            l, w, h, qty, weight: weight || 0,
+            allowedBases: ["LW"],
+            color: COLOR_PALETTE[boxes.length % COLOR_PALETTE.length]
+        });
+        added++;
+    }
+    updateBoxTable();
+    document.getElementById("bulkInput").value = "";
+    alert(`${added}개 품목 추가 완료${skipped > 0 ? ` (${skipped}줄 건너뜀)` : ""}`);
+}
+
+function loadSampleData() {
+    if (boxes.length > 0 && !confirm("기존 품목을 삭제하고 샘플을 불러올까요?")) return;
+    boxes = [];
+    const samples = [
+        {name: "Pallet-A", l: 1200, w: 1000, h: 1200, qty: 8,  weight: 450},
+        {name: "Pallet-B", l: 1100, w: 1100, h: 1400, qty: 6,  weight: 520},
+        {name: "Carton-M", l: 600,  w: 400,  h: 500,  qty: 30, weight: 25},
+        {name: "Carton-S", l: 400,  w: 300,  h: 300,  qty: 50, weight: 8},
+        {name: "LongBox",  l: 2000, w: 600,  h: 600,  qty: 5,  weight: 110},
+    ];
+    samples.forEach((s, i) => {
+        boxes.push({...s, allowedBases: ["LW"], color: COLOR_PALETTE[i % COLOR_PALETTE.length]});
+    });
+    updateBoxTable();
+    if (containerList.length === 0) {
+        containerList.push({key: "40HC", qty: 1, maxKg: CONTAINERS["40HC"].defaultMaxKg});
+        updateContainerTable();
+    }
+}
+
+// ==================== 적재 알고리즘 (Extreme Point - 다품종 혼적) ====================
 function getAllowedOrientations(box) {
     const {l, w, h, allowedBases} = box;
-    const orientations = [];
-    if (allowedBases.includes("LW")) orientations.push({baseX: l, baseY: w, height: h});
-    if (allowedBases.includes("WH")) orientations.push({baseX: w, baseY: h, height: l});
-    if (allowedBases.includes("HL")) orientations.push({baseX: h, baseY: l, height: w});
-    return orientations;
+    const orients = [];
+    if (allowedBases.includes("LW")) {
+        orients.push({baseX: l, baseY: w, height: h});
+        orients.push({baseX: w, baseY: l, height: h}); // 90도 회전
+    }
+    if (allowedBases.includes("WH")) {
+        orients.push({baseX: w, baseY: h, height: l});
+        orients.push({baseX: h, baseY: w, height: l});
+    }
+    if (allowedBases.includes("HL")) {
+        orients.push({baseX: h, baseY: l, height: w});
+        orients.push({baseX: l, baseY: h, height: w});
+    }
+    return orients;
+}
+
+function boxesOverlap(a, b) {
+    return (a.x < b.x + b.dx && a.x + a.dx > b.x &&
+            a.y < b.y + b.dy && a.y + a.dy > b.y &&
+            a.z < b.z + b.dz && a.z + a.dz > b.z);
+}
+
+// 새 박스 바닥의 지지면적 비율 (z>0일 때만 사용; 0이면 바닥)
+function supportRatio(newBox, placed) {
+    if (newBox.z === 0) return 1;
+    const baseArea = newBox.dx * newBox.dy;
+    let supported = 0;
+    for (const p of placed) {
+        if (Math.abs(p.z + p.dz - newBox.z) > 0.5) continue;
+        const ox = Math.max(0, Math.min(newBox.x + newBox.dx, p.x + p.dx) - Math.max(newBox.x, p.x));
+        const oy = Math.max(0, Math.min(newBox.y + newBox.dy, p.y + p.dy) - Math.max(newBox.y, p.y));
+        supported += ox * oy;
+    }
+    return supported / baseArea;
 }
 
 function packContainer(container, remainingBoxes) {
-    const {L: contL, W: contW, H: contH, maxKg: maxWeight} = container;
+    const {L, W, H, maxKg} = container;
+    const placed = [];
     let currentWeight = 0;
-    const packed = [];
-    let z = 0;
+    const placedByIdx = {};
 
-    while (z < contH && remainingBoxes.some(b => b.qty > 0)) {
-        let layerPacked = false;
+    // 개별 아이템 큐 생성: 부피 큰 것부터 (큰 박스 먼저 배치)
+    const items = [];
+    remainingBoxes.forEach((box, idx) => {
+        for (let i = 0; i < box.qty; i++) items.push({box, idx});
+    });
+    items.sort((a, b) => (b.box.l * b.box.w * b.box.h) - (a.box.l * a.box.w * a.box.h));
 
-        for (let box of remainingBoxes) {
-            if (box.qty <= 0) continue;
+    // Extreme points: 다음 박스를 놓을 후보 위치
+    let extremePoints = [{x: 0, y: 0, z: 0}];
 
-            const orients = getAllowedOrientations(box);
-            let bestOrient = null;
-            let bestCount = 0;
+    const MIN_SUPPORT = 0.7; // 70% 이상 지지면 안정적 적재로 간주
 
-            for (let orient of orients) {
-                if (orient.height + z > contH) continue;
-                const nx = Math.floor(contL / orient.baseX);
-                const ny = Math.floor(contW / orient.baseY);
-                const count = nx * ny;
-                if (count > bestCount) {
-                    bestCount = count;
-                    bestOrient = orient;
+    for (const item of items) {
+        const box = item.box;
+        if (currentWeight + box.weight > maxKg) continue;
+
+        const orients = getAllowedOrientations(box);
+        let bestEP = null;
+        let bestOrient = null;
+        let bestScore = Infinity;
+
+        for (const ep of extremePoints) {
+            for (const o of orients) {
+                if (ep.x + o.baseX > L) continue;
+                if (ep.y + o.baseY > W) continue;
+                if (ep.z + o.height > H) continue;
+
+                const cand = {x: ep.x, y: ep.y, z: ep.z, dx: o.baseX, dy: o.baseY, dz: o.height};
+
+                // 충돌 검사
+                let collide = false;
+                for (const p of placed) {
+                    if (boxesOverlap(cand, p)) { collide = true; break; }
+                }
+                if (collide) continue;
+
+                // 지지면적 검사 (공중 부양 방지)
+                if (supportRatio(cand, placed) < MIN_SUPPORT) continue;
+
+                // 점수: 낮은 z 우선 → 낮은 y → 낮은 x (Bottom-Left-Back)
+                const score = ep.z * L * W * 1000 + ep.y * L + ep.x;
+                if (score < bestScore) {
+                    bestScore = score;
+                    bestEP = ep;
+                    bestOrient = o;
                 }
             }
-
-            if (!bestOrient || bestCount === 0) continue;
-
-            const {baseX, baseY, height} = bestOrient;
-            const nx = Math.floor(contL / baseX);
-            const ny = Math.floor(contW / baseY);
-
-            let canPlace = nx * ny;
-            if (currentWeight + canPlace * box.weight > maxWeight) {
-                canPlace = Math.floor((maxWeight - currentWeight) / box.weight);
-                if (canPlace <= 0) continue;
-            }
-
-            const toPlace = Math.min(canPlace, box.qty);
-
-            // Y 방향 우선 적재
-            for (let i = 0; i < toPlace; i++) {
-                const iy = i % ny;
-                const ix = Math.floor(i / ny);
-                packed.push({
-                    x: ix * baseX,
-                    y: iy * baseY,
-                    z: z,
-                    dx: baseX,
-                    dy: baseY,
-                    dz: height,
-                    name: box.name,
-                    color: '#' + Math.floor(Math.random()*16777215).toString(16).padStart(6,'0')
-                });
-            }
-
-            box.qty -= toPlace;
-            currentWeight += toPlace * box.weight;
-            layerPacked = true;
-            break;   // 한 층에 한 종류의 박스만 배치 (단순화)
         }
 
-        if (!layerPacked) break;
+        if (!bestEP) continue;
 
-        const layerBoxes = packed.filter(p => p.z === z);
-        if (layerBoxes.length === 0) break;
-        const minHeight = Math.min(...layerBoxes.map(p => p.dz));
-        z += minHeight;
+        const placement = {
+            x: bestEP.x, y: bestEP.y, z: bestEP.z,
+            dx: bestOrient.baseX, dy: bestOrient.baseY, dz: bestOrient.height,
+            name: box.name, color: box.color, boxIdx: item.idx
+        };
+        placed.push(placement);
+        currentWeight += box.weight;
+        placedByIdx[item.idx] = (placedByIdx[item.idx] || 0) + 1;
+
+        // 사용한 EP 또는 박스 내부에 잠긴 EP 제거
+        extremePoints = extremePoints.filter(ep => {
+            return !(ep.x >= placement.x && ep.x < placement.x + placement.dx &&
+                     ep.y >= placement.y && ep.y < placement.y + placement.dy &&
+                     ep.z >= placement.z && ep.z < placement.z + placement.dz);
+        });
+
+        // 새 EP 3개: 우(+x), 앞(+y), 위(+z)
+        const newEPs = [
+            {x: placement.x + placement.dx, y: placement.y, z: placement.z},
+            {x: placement.x, y: placement.y + placement.dy, z: placement.z},
+            {x: placement.x, y: placement.y, z: placement.z + placement.dz}
+        ];
+        for (const nep of newEPs) {
+            if (nep.x >= L || nep.y >= W || nep.z >= H) continue;
+            if (extremePoints.some(ep => ep.x === nep.x && ep.y === nep.y && ep.z === nep.z)) continue;
+            extremePoints.push(nep);
+        }
     }
 
-    const usedVolume = packed.reduce((s, p) => s + p.dx * p.dy * p.dz, 0);
-    const totalVolume = contL * contW * contH;
+    // 잔여 수량 갱신
+    Object.keys(placedByIdx).forEach(idx => {
+        remainingBoxes[idx].qty -= placedByIdx[idx];
+    });
+
+    const usedVolume = placed.reduce((s, p) => s + p.dx * p.dy * p.dz, 0);
+    const totalVolume = L * W * H;
 
     return {
-        packed,
-        volPct: Math.round(100 * usedVolume / totalVolume),
+        packed: placed,
+        volPct: (100 * usedVolume / totalVolume).toFixed(1),
         weightUsed: currentWeight,
-        weightPct: Math.round(100 * currentWeight / maxWeight),
-        layers: Math.ceil(z / 100)   // 대략적인 층 수
+        weightPct: maxKg > 0 ? (100 * currentWeight / maxKg).toFixed(1) : "0",
+        placedByIdx
     };
 }
 
-// ==================== 핵심: 3D 시뮬레이션 (스케일 왜곡 해결) ====================
+// ==================== 3D 시뮬레이션 ====================
 function runSimulation() {
     if (containerList.length === 0 || boxes.length === 0) {
         alert("컨테이너와 화물을 모두 추가해주세요.");
         return;
     }
 
+    // 박스 초기 수량 백업 + 작업용 사본
+    const initialQty = boxes.map(b => b.qty);
     let remainingBoxes = boxes.map(b => ({ ...b, allowedBases: [...b.allowedBases] }));
 
     let allResults = [];
@@ -422,6 +610,7 @@ function runSimulation() {
     let offsetX = 0;
     const traces = [];
     let totalSceneWidth = 0;
+    const shownLegend = new Set(); // 품목별 범례 1회만 표시
 
     containerList.forEach(cont => {
         const cInfo = CONTAINERS[cont.key];
@@ -429,13 +618,15 @@ function runSimulation() {
             const container = { L: cInfo.L, W: cInfo.W, H: cInfo.H, maxKg: cont.maxKg };
             const result = packContainer(container, remainingBoxes);
 
-            allResults.push({ name: `${cInfo.name} #${i+1}`, ...result });
+            allResults.push({ name: `${cInfo.name} #${i+1}`, key: cont.key, ...result });
             totalPacked += result.packed.length;
 
-            // 컨테이너 외곽
+            // 컨테이너 외곽 (와이어프레임 느낌)
             traces.push({
                 type: 'mesh3d',
                 name: 'Container',
+                showlegend: false,
+                hoverinfo: 'skip',
                 x: [offsetX, offsetX+cInfo.L, offsetX+cInfo.L, offsetX, offsetX, offsetX+cInfo.L, offsetX+cInfo.L, offsetX],
                 y: [0, 0, cInfo.W, cInfo.W, 0, 0, cInfo.W, cInfo.W],
                 z: [0, 0, 0, 0, cInfo.H, cInfo.H, cInfo.H, cInfo.H],
@@ -443,7 +634,7 @@ function runSimulation() {
                 j: [3,4,1,2,5,6,5,2,0,1,6,7],
                 k: [7,0,2,3,6,7,1,1,5,5,2,6],
                 color: 'lightgray',
-                opacity: 0.18
+                opacity: 0.15
             });
 
             // 박스들
@@ -453,6 +644,9 @@ function runSimulation() {
                 const y = [p.y, p.y, p.y+p.dy, p.y+p.dy, p.y, p.y, p.y+p.dy, p.y+p.dy];
                 const z = [p.z, p.z, p.z, p.z, p.z+p.dz, p.z+p.dz, p.z+p.dz, p.z+p.dz];
 
+                const showInLegend = !shownLegend.has(p.name);
+                if (showInLegend) shownLegend.add(p.name);
+
                 traces.push({
                     type: 'mesh3d',
                     x, y, z,
@@ -460,8 +654,13 @@ function runSimulation() {
                     j: [3,4,1,2,5,6,5,2,0,1,6,7],
                     k: [7,0,2,3,6,7,1,1,5,5,2,6],
                     color: p.color,
-                    opacity: 0.85,
-                    name: p.name
+                    opacity: 0.88,
+                    flatshading: true,
+                    name: p.name,
+                    legendgroup: p.name,
+                    showlegend: showInLegend,
+                    hovertext: `${p.name}<br>위치: (${p.x}, ${p.y}, ${p.z})<br>크기: ${p.dx}×${p.dy}×${p.dz}`,
+                    hoverinfo: 'text'
                 });
             });
 
@@ -470,43 +669,109 @@ function runSimulation() {
         }
     });
 
-    // ==================== 실제 비율 유지 (왜곡 해결 핵심) ====================
+    // 실제 비율 유지 (왜곡 해결)
     const maxY = Math.max(...Object.values(CONTAINERS).map(c => c.W)) * 1.1;
     const maxZ = Math.max(...Object.values(CONTAINERS).map(c => c.H)) * 1.1;
-
     const aspectRatio = {
         x: 1,
         y: maxY / totalSceneWidth,
         z: maxZ / totalSceneWidth
     };
 
-    // 결과 요약
-    let summaryHTML = `<h3>전체 적재 결과 - 총 ${totalPacked}개 박스 적재</h3><hr>`;
-    allResults.forEach((r, idx) => {
-        summaryHTML += `
-            <h3>${r.name}</h3>
-            <p><strong>적재 박스:</strong> ${r.packed.length}개</p>
-            <p><strong>체적 활용률:</strong> ${r.volPct}%</p>
-            <p><strong>사용 중량:</strong> ${r.weightUsed.toFixed(0)} kg (${r.weightPct}%)</p>
-            <hr>`;
+    // ==================== 결과 요약 ====================
+    const totalRequested = initialQty.reduce((a,b) => a+b, 0);
+    const totalUnpacked = remainingBoxes.reduce((s, b) => s + b.qty, 0);
+    const overallPackedPct = ((totalPacked / totalRequested) * 100).toFixed(1);
+
+    let summaryHTML = `
+        <div style="margin-bottom:20px;">
+            <div class="stat-card">
+                <div class="label">총 적재 박스</div>
+                <div class="value">${totalPacked.toLocaleString()} / ${totalRequested.toLocaleString()}</div>
+            </div>
+            <div class="stat-card">
+                <div class="label">전체 적재율</div>
+                <div class="value">${overallPackedPct}%</div>
+            </div>
+            <div class="stat-card">
+                <div class="label">사용 컨테이너</div>
+                <div class="value">${allResults.length}개</div>
+            </div>
+            <div class="stat-card">
+                <div class="label">미적재 박스</div>
+                <div class="value" style="color:${totalUnpacked > 0 ? '#dc3545' : '#28a745'};">${totalUnpacked.toLocaleString()}개</div>
+            </div>
+        </div>
+    `;
+
+    // 품목별 적재 결과
+    summaryHTML += `<h3>품목별 적재 결과</h3>
+        <table>
+            <thead><tr>
+                <th>색상</th><th>품목</th><th>요청</th><th>적재</th><th>미적재</th><th>적재율</th><th>상태</th>
+            </tr></thead><tbody>`;
+    boxes.forEach((b, idx) => {
+        const req = initialQty[idx];
+        const unp = remainingBoxes[idx].qty;
+        const pkd = req - unp;
+        const pct = req > 0 ? ((pkd / req) * 100).toFixed(1) : 0;
+        const badge = pkd === req ? '<span class="badge full">완전 적재</span>' :
+                      pkd === 0   ? '<span class="badge none">적재 실패</span>' :
+                                    '<span class="badge partial">부분 적재</span>';
+        summaryHTML += `<tr>
+            <td><span class="color-swatch" style="background:${b.color}"></span></td>
+            <td>${b.name}</td>
+            <td>${req}</td>
+            <td>${pkd}</td>
+            <td>${unp}</td>
+            <td>${pct}%</td>
+            <td>${badge}</td>
+        </tr>`;
     });
+    summaryHTML += `</tbody></table>`;
+
+    // 컨테이너별 결과
+    summaryHTML += `<h3 style="margin-top:25px;">컨테이너별 결과</h3>
+        <table>
+            <thead><tr>
+                <th>컨테이너</th><th>적재 박스</th><th>체적 활용률</th><th>사용 중량</th><th>중량 활용률</th><th>품목 구성</th>
+            </tr></thead><tbody>`;
+    allResults.forEach(r => {
+        const composition = Object.keys(r.placedByIdx).map(idx =>
+            `<span class="color-swatch" style="background:${boxes[idx].color}"></span> ${boxes[idx].name}×${r.placedByIdx[idx]}`
+        ).join(' &nbsp; ') || '<span style="color:#999;">(비어있음)</span>';
+        const cInfo = CONTAINERS[r.key];
+        summaryHTML += `<tr>
+            <td>${r.name}</td>
+            <td>${r.packed.length}</td>
+            <td>${r.volPct}%</td>
+            <td>${r.weightUsed.toFixed(0)} / ${cInfo.defaultMaxKg.toLocaleString()} kg</td>
+            <td>${r.weightPct}%</td>
+            <td style="text-align:left;">${composition}</td>
+        </tr>`;
+    });
+    summaryHTML += `</tbody></table>`;
 
     document.getElementById("summary").innerHTML = summaryHTML;
     document.getElementById("result").style.display = "block";
 
     // Plotly 3D 그래프
     Plotly.newPlot('plot', traces, {
-        title: '컨테이너 적재 3D 시뮬레이션',
+        title: `컨테이너 적재 3D 시뮬레이션 — ${totalPacked}/${totalRequested} 박스 적재 (${overallPackedPct}%)`,
         scene: {
             xaxis: { title: 'Length (mm)', range: [0, totalSceneWidth] },
             yaxis: { title: 'Width (mm)' },
             zaxis: { title: 'Height (mm)' },
             aspectmode: 'manual',
-            aspectratio: aspectRatio,        // ← 실제 비율 적용
+            aspectratio: aspectRatio,
             camera: { eye: { x: 1.7, y: 1.5, z: 1.2 } }
         },
+        legend: { itemsizing: 'constant' },
         margin: { t: 80, b: 60, l: 60, r: 60 }
     });
+
+    // 결과로 스크롤
+    document.getElementById("result").scrollIntoView({behavior: "smooth", block: "start"});
 }
 </script>
 </body>
