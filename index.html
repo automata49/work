@@ -18,7 +18,7 @@ th{background:#f0f0f0;}
 button{background:#007bff;color:white;border:none;cursor:pointer;}
 button:hover{background:#0056b3;}
 button.edit{background:#28a745;} button.edit:hover{background:#218838;}
-button.del {background:#dc3545;} button.del:hover {background:#c82333;}
+button.del{background:#dc3545;}  button.del:hover{background:#c82333;}
 button.apply{background:#ffc107;color:black;} button.apply:hover{background:#e0a800;}
 button.gray{background:#6c757d;} button.gray:hover{background:#5a6268;}
 .orientation{display:flex;align-items:center;gap:30px;margin:15px 0;flex-wrap:wrap;}
@@ -32,17 +32,16 @@ details summary{cursor:pointer;font-weight:bold;padding:4px 0;}
 .stat-card .label{font-size:12px;color:#666;}
 .stat-card .value{font-size:20px;font-weight:bold;color:#007bff;}
 .badge{display:inline-block;padding:2px 8px;border-radius:12px;font-size:12px;font-weight:bold;}
-.badge.full   {background:#d4edda;color:#155724;}
+.badge.full{background:#d4edda;color:#155724;}
 .badge.partial{background:#fff3cd;color:#856404;}
-.badge.none   {background:#f8d7da;color:#721c24;}
+.badge.none{background:#f8d7da;color:#721c24;}
 .info-banner{background:#e7f3ff;border-left:4px solid #2196F3;padding:10px 14px;margin-bottom:15px;border-radius:4px;color:#0d47a1;font-size:14px;}
 .rule-banner{background:#f0fdf4;border-left:4px solid #22c55e;padding:10px 14px;margin-bottom:15px;border-radius:4px;color:#14532d;font-size:14px;}
 </style>
 </head>
 <body>
-
 <h1>컨테이너 적재 3D 시뮬레이터 v2.0</h1>
-<p class="subtitle">품목별 구역 분리 혼적 · Extreme Point 알고리즘</p>
+<p class="subtitle">품목별 구역 분리 혼적 · Column-Fill 알고리즘</p>
 
 <div class="section">
   <h2>1. 사용할 컨테이너 추가</h2>
@@ -69,8 +68,8 @@ details summary{cursor:pointer;font-weight:bold;padding:4px 0;}
 <div class="section">
   <h2>2. 화물 박스 입력 및 수정</h2>
   <div class="info-banner">
-    <strong>박스당 무게가 무거운 품목부터</strong> x축 앞 구역을 완전히 채운 뒤, 다음 품목을 이어서 적재합니다.
-    각 품목은 자신의 구역 안에서 2단·3단 자유롭게 쌓입니다.
+    <strong>박스당 무게가 무거운 품목부터</strong> x=0에서 시작해 컬럼 단위로 쌓습니다.
+    한 컬럼(y×z 단면)이 꽉 차면 다음 컬럼(+x)으로 이동, 품목이 소진되면 다음 품목 구역이 시작됩니다.
   </div>
   <label>박스 이름</label>
   <input type="text" id="boxName" placeholder="예: Cargo1">
@@ -92,7 +91,6 @@ details summary{cursor:pointer;font-weight:bold;padding:4px 0;}
   <button id="addBtn" onclick="addBox()">화물 추가</button>
   <button id="applyBtn" class="apply" onclick="applyEdit()" style="display:none;">화물 수정 적용</button>
   <button onclick="cancelEdit()" id="cancelBtn" style="display:none;">취소</button>
-
   <details>
     <summary>여러 품목 일괄 입력 (Excel/CSV 붙여넣기)</summary>
     <p style="margin:10px 0;color:#555;">형식: <code>이름, 길이(mm), 너비(mm), 높이(mm), 수량, 무게(kg)</code></p>
@@ -104,7 +102,6 @@ details summary{cursor:pointer;font-weight:bold;padding:4px 0;}
       <button class="del" onclick="clearAllBoxes()">전체 삭제</button>
     </div>
   </details>
-
   <table id="boxTable">
     <thead><tr><th>색상</th><th>이름</th><th>치수(mm)</th><th>수량</th><th>무게(kg/개)</th>
       <th>총 체적(㎥)</th><th>총 중량(kg)</th><th>허용 바닥 면</th><th>작업</th></tr></thead>
@@ -116,8 +113,9 @@ details summary{cursor:pointer;font-weight:bold;padding:4px 0;}
 <div class="section">
   <div class="rule-banner">
     📦 <strong>적재 규칙:</strong>
-    무거운 품목 → x축 앞 구역 완전 점유(2단·3단 포함) → 다음 품목은 그 뒤 구역부터.
-    품목 간 구역이 x축으로 분리되어 절대 섞이지 않습니다.
+    ① 박스당 무게 내림차순으로 품목 정렬 &nbsp;|&nbsp;
+    ② 각 품목은 x=slotStart에서 시작, y·z 단면을 가득 채운 후 +x로 이동 &nbsp;|&nbsp;
+    ③ 품목 완료 → slotStart 갱신 → 다음 품목 시작. 품목 간 구역 절대 혼합 없음
   </div>
   <button onclick="runSimulation()" style="font-size:20px;padding:15px 50px;">▶ 3D 시뮬레이션 실행</button>
 </div>
@@ -129,6 +127,7 @@ details summary{cursor:pointer;font-weight:bold;padding:4px 0;}
 </div>
 
 <script>
+// ── 상수 ────────────────────────────────────────────────
 const CONTAINERS={
   "20DC":{name:"20ft Dry",       L:5890, W:2350,H:2390,defaultMaxKg:15000},
   "40DC":{name:"40ft Dry",       L:12030,W:2350,H:2390,defaultMaxKg:18000},
@@ -140,26 +139,27 @@ const CONTAINERS={
   "53DR":{name:"53ft Truck",     L:16053,W:2553,H:2794,defaultMaxKg:20000},
   "53RF":{name:"53ft Reefer",    L:15697,W:2477,H:2616,defaultMaxKg:19500},
 };
-const COLOR_PALETTE=[
+const PAL=[
   '#FF6B6B','#4ECDC4','#45B7D1','#FFA07A','#98D8C8',
   '#F7DC6F','#BB8FCE','#85C1E2','#F8B739','#52BE80',
   '#EC7063','#5DADE2','#F4D03F','#AF7AC5','#48C9B0',
   '#E59866','#5499C7','#A569BD','#45B39D','#F5B041',
   '#FF6B9D','#C44569','#7BED9F','#70A1FF','#5352ED'
 ];
-let containerList=[],boxes=[],editingIndex=-1;
 
-// ── UI 헬퍼 ──────────────────────────────────────────────
+let containerList=[],boxes=[],editingIdx=-1;
+
+// ── UI ───────────────────────────────────────────────────
 function addContainers(){
   const key=document.getElementById("containerSelect").value;
   const qty=parseInt(document.getElementById("containerQty").value)||1;
-  let maxKg=parseFloat(document.getElementById("containerMaxKg").value);
-  if(isNaN(maxKg)||maxKg<=0) maxKg=CONTAINERS[key].defaultMaxKg;
+  let kg=parseFloat(document.getElementById("containerMaxKg").value);
+  if(isNaN(kg)||kg<=0) kg=CONTAINERS[key].defaultMaxKg;
   const ex=containerList.find(c=>c.key===key);
-  if(ex){ex.qty+=qty;ex.maxKg=maxKg;}else containerList.push({key,qty,maxKg});
-  updateContainerTable();
+  if(ex){ex.qty+=qty;ex.maxKg=kg;}else containerList.push({key,qty,maxKg:kg});
+  renderContainerTable();
 }
-function updateContainerTable(){
+function renderContainerTable(){
   const tb=document.querySelector("#containerTable tbody");tb.innerHTML="";
   containerList.forEach((c,i)=>{
     const tr=document.createElement("tr");
@@ -169,31 +169,31 @@ function updateContainerTable(){
     tb.appendChild(tr);
   });
 }
-function removeContainer(i){containerList.splice(i,1);updateContainerTable();}
+function removeContainer(i){containerList.splice(i,1);renderContainerTable();}
 
-function getNextColor(){return COLOR_PALETTE[boxes.length%COLOR_PALETTE.length];}
-function readBoxForm(){
+function readForm(){
   const name=document.getElementById("boxName").value.trim()||"Cargo"+(boxes.length+1);
   const l=parseInt(document.getElementById("boxL").value);
   const w=parseInt(document.getElementById("boxW").value);
   const h=parseInt(document.getElementById("boxH").value);
   const qty=parseInt(document.getElementById("boxQty").value);
-  const weight=parseFloat(document.getElementById("boxWeight").value)||0;
+  const wt=parseFloat(document.getElementById("boxWeight").value)||0;
   const ab=[];
   if(document.getElementById("baseLW").checked)ab.push("LW");
   if(document.getElementById("baseWL").checked)ab.push("WL");
   if(document.getElementById("baseWH").checked)ab.push("WH");
   if(document.getElementById("baseHL").checked)ab.push("HL");
   if(!l||!w||!h||!qty){alert("치수와 수량을 입력하세요.");return null;}
-  if(ab.length===0){alert("최소 하나의 바닥 면을 허용해주세요.");return null;}
-  return{name,l,w,h,qty,weight,allowedBases:ab};
+  if(!ab.length){alert("바닥 면을 하나 이상 선택하세요.");return null;}
+  return{name,l,w,h,qty,weight:wt,allowedBases:ab};
 }
-function addBox(){const d=readBoxForm();if(!d)return;d.color=getNextColor();boxes.push(d);updateBoxTable();clearForm();}
+function addBox(){
+  const d=readForm();if(!d)return;
+  d.color=PAL[boxes.length%PAL.length];
+  boxes.push(d);renderBoxTable();clearForm();
+}
 function editBox(i){
-  const b=boxes[i];editingIndex=i;
-  ["boxName","boxL","boxW","boxH","boxQty","boxWeight"].forEach(id=>{
-    document.getElementById(id).value=b[id.replace("box","").toLowerCase()]??b.name;
-  });
+  const b=boxes[i];editingIdx=i;
   document.getElementById("boxName").value=b.name;
   document.getElementById("boxL").value=b.l;
   document.getElementById("boxW").value=b.w;
@@ -209,13 +209,13 @@ function editBox(i){
   document.getElementById("cancelBtn").style.display="inline-block";
 }
 function applyEdit(){
-  if(editingIndex===-1)return;
-  const d=readBoxForm();if(!d)return;
-  d.color=boxes[editingIndex].color;
-  boxes[editingIndex]=d;updateBoxTable();cancelEdit();
+  if(editingIdx<0)return;
+  const d=readForm();if(!d)return;
+  d.color=boxes[editingIdx].color;
+  boxes[editingIdx]=d;renderBoxTable();cancelEdit();
 }
 function cancelEdit(){
-  editingIndex=-1;clearForm();
+  editingIdx=-1;clearForm();
   document.getElementById("addBtn").style.display="inline-block";
   document.getElementById("applyBtn").style.display="none";
   document.getElementById("cancelBtn").style.display="none";
@@ -227,7 +227,7 @@ function clearForm(){
   document.getElementById("baseLW").checked=true;
   ["baseWL","baseWH","baseHL"].forEach(id=>document.getElementById(id).checked=false);
 }
-function updateBoxTable(){
+function renderBoxTable(){
   const tb=document.querySelector("#boxTable tbody");tb.innerHTML="";
   let tv=0,tw=0,tq=0;
   boxes.forEach((b,i)=>{
@@ -243,170 +243,149 @@ function updateBoxTable(){
           <button class="del"  onclick="removeBox(${i})">삭제</button></td>`;
     tb.appendChild(tr);
   });
-  document.getElementById("boxTotals").innerHTML=boxes.length===0?"":
+  document.getElementById("boxTotals").innerHTML=!boxes.length?"":
     `합계: 품목 ${boxes.length}종 · 박스 ${tq.toLocaleString()}개 · 체적 ${tv.toFixed(3)} ㎥ · 중량 ${tw.toFixed(1)} kg`;
 }
-function removeBox(i){if(confirm("삭제하시겠습니까?")){boxes.splice(i,1);updateBoxTable();}}
+function removeBox(i){if(confirm("삭제?")){ boxes.splice(i,1);renderBoxTable();}}
 function clearAllBoxes(){
   if(!boxes.length)return;
-  if(confirm(`${boxes.length}개 품목을 모두 삭제?`)){boxes=[];updateBoxTable();}
+  if(confirm(`${boxes.length}개 품목 전체 삭제?`)){boxes=[];renderBoxTable();}
 }
 function bulkAddBoxes(){
   const text=document.getElementById("bulkInput").value.trim();
-  if(!text){alert("입력 데이터가 없습니다.");return;}
-  let added=0,skipped=0;
+  if(!text){alert("데이터 없음");return;}
+  let added=0,skip=0;
   for(const line of text.split(/\r?\n/).filter(l=>l.trim())){
     const p=line.split(/[,\t]/).map(s=>s.trim());
-    if(p.length<5){skipped++;continue;}
-    const[name,lS,wS,hS,qS,wgS]=p;
-    const l=parseInt(lS),w=parseInt(wS),h=parseInt(hS),qty=parseInt(qS),weight=parseFloat(wgS||0);
-    if(!l||!w||!h||!qty){skipped++;continue;}
-    boxes.push({name:name||`Cargo${boxes.length+1}`,l,w,h,qty,weight:weight||0,
-      allowedBases:["LW"],color:COLOR_PALETTE[boxes.length%COLOR_PALETTE.length]});
+    if(p.length<5){skip++;continue;}
+    const[nm,lS,wS,hS,qS,wgS]=p;
+    const l=+lS,w=+wS,h=+hS,qty=+qS,wt=+(wgS||0);
+    if(!l||!w||!h||!qty){skip++;continue;}
+    boxes.push({name:nm||`Cargo${boxes.length+1}`,l,w,h,qty,weight:wt,
+      allowedBases:["LW"],color:PAL[boxes.length%PAL.length]});
     added++;
   }
-  updateBoxTable();document.getElementById("bulkInput").value="";
-  alert(`${added}개 품목 추가 완료${skipped>0?` (${skipped}줄 건너뜀)`:""}`);
+  renderBoxTable();document.getElementById("bulkInput").value="";
+  alert(`${added}개 추가${skip?` (${skip}줄 건너뜀)`:""}`);
 }
 function loadSampleData(){
-  if(boxes.length>0&&!confirm("기존 품목을 삭제하고 샘플을 불러올까요?"))return;
+  if(boxes.length&&!confirm("기존 품목 삭제 후 샘플 로드?"))return;
   boxes=[];
   [{name:"Pallet-A",l:1200,w:1000,h:1200,qty:8, weight:450},
    {name:"Pallet-B",l:1100,w:1100,h:1400,qty:6, weight:520},
    {name:"Carton-M",l:600, w:400, h:500, qty:30,weight:25},
    {name:"Carton-S",l:400, w:300, h:300, qty:50,weight:8},
    {name:"LongBox", l:2000,w:600, h:600, qty:5, weight:110}]
-  .forEach((s,i)=>boxes.push({...s,allowedBases:["LW"],color:COLOR_PALETTE[i%COLOR_PALETTE.length]}));
-  updateBoxTable();
+  .forEach((s,i)=>boxes.push({...s,allowedBases:["LW"],color:PAL[i%PAL.length]}));
+  renderBoxTable();
   if(!containerList.length){
     containerList.push({key:"40HC",qty:1,maxKg:CONTAINERS["40HC"].defaultMaxKg});
-    updateContainerTable();
+    renderContainerTable();
   }
 }
 
-// ── 알고리즘 공통 ────────────────────────────────────────
-function getAllowedOrientations(box){
+// ── 방향 생성 ────────────────────────────────────────────
+function getOrients(box){
   const{l,w,h,allowedBases:ab}=box,o=[];
-  if(ab.includes("LW")){o.push({bX:l,bY:w,H:h});o.push({bX:w,bY:l,H:h});}
-  if(ab.includes("WL")&&!ab.includes("LW")){o.push({bX:w,bY:l,H:h});o.push({bX:l,bY:w,H:h});}
-  if(ab.includes("WH")){o.push({bX:w,bY:h,H:l});o.push({bX:h,bY:w,H:l});}
-  if(ab.includes("HL")){o.push({bX:h,bY:l,H:w});o.push({bX:l,bY:h,H:w});}
-  return o;
-}
-function overlap(a,b){
-  return a.x<b.x+b.dx&&a.x+a.dx>b.x&&
-         a.y<b.y+b.dy&&a.y+a.dy>b.y&&
-         a.z<b.z+b.dz&&a.z+a.dz>b.z;
-}
-function support(nb,placed){
-  if(nb.z===0)return 1;
-  const base=nb.dx*nb.dy;let sup=0;
-  for(const p of placed){
-    if(Math.abs(p.z+p.dz-nb.z)>0.5)continue;
-    sup+=Math.max(0,Math.min(nb.x+nb.dx,p.x+p.dx)-Math.max(nb.x,p.x))*
-         Math.max(0,Math.min(nb.y+nb.dy,p.y+p.dy)-Math.max(nb.y,p.y));
-  }
-  return sup/base;
+  if(ab.includes("LW")){o.push([l,w,h]);o.push([w,l,h]);}
+  if(ab.includes("WL")&&!ab.includes("LW")){o.push([w,l,h]);o.push([l,w,h]);}
+  if(ab.includes("WH")){o.push([w,h,l]);o.push([h,w,l]);}
+  if(ab.includes("HL")){o.push([h,l,w]);o.push([l,h,w]);}
+  return o; // [dx, dy, dz]
 }
 
-// ── 핵심: 품목별 x구간 분리 적재 ─────────────────────────
-// 전략:
-//  1. 품목을 박스당 무게 내림차순으로 정렬
-//  2. 각 품목마다 EP 알고리즘을 독립적으로 실행
-//     · EP의 x 좌표는 반드시 [slotStart, L) 구간 내로 제한
-//     · 전체 placed 배열과 충돌 검사 → 다른 품목 박스와 겹침 방지
-//  3. 한 품목 적재 완료 → 그 품목이 실제로 차지한 x 최대값(slotEnd)을
-//     다음 품목의 slotStart로 사용
-//  4. 이렇게 하면:
-//     · 같은 품목 안에서는 2단·3단 자유롭게 쌓임 (EP가 +z EP도 생성)
-//     · 다른 품목이 앞 구역에 끼어들 수 없음 (slotStart 강제)
-function packContainer(container,remainingBoxes){
+// ── 핵심 알고리즘: Column-Fill + Slot 분리 ───────────────
+//
+// 【설계 원칙】
+//  컨테이너를 x축 방향으로 "슬라이스(slice)"하여 품목별 구역을 배정한다.
+//
+//  각 품목은 다음 절차로 적재:
+//    Step 1. curX = slotStart (이 품목의 x 시작점)
+//    Step 2. 해당 x에서 y=0, z=0 부터 시작해 y×z 단면을 Bottom-Left 방식으로 채움
+//    Step 3. y×z 단면이 꽉 차거나 남은 박스가 없으면 curX += 박스dx → Step 2 반복
+//    Step 4. 더 이상 박스를 놓을 수 없으면 이 품목 완료
+//    Step 5. slotStart = 이 품목의 실제 x 최댓값 → 다음 품목 시작
+//
+//  y×z 단면 채우기(fillColumn):
+//    - 현재 (cx, cy, cz) 위치에 박스를 놓을 수 있으면 놓음
+//    - cz += dz → z축 가득 차면 cz=0, cy += dy → y축 가득 차면 다음 x slice
+//    - 이미 놓인 박스와 충돌 검사 포함 (다른 품목 박스와도)
+//
+function packContainer(container, remainingBoxes){
   const{L,W,H,maxKg}=container;
-  const allPlaced=[];
-  let currentWeight=0;
+  const placed=[];
+  let usedWeight=0;
   const placedByIdx={};
-  const MIN_SUPPORT=0.7;
 
   // 무게 내림차순 정렬
-  const sorted=[...remainingBoxes.map((box,idx)=>({box,idx}))]
-    .sort((a,b)=>b.box.weight-a.box.weight);
+  const sorted=[...remainingBoxes.map((b,i)=>({b,i}))]
+    .sort((a,b2)=>b2.b.weight-a.b.weight);
 
-  let slotStart=0; // 다음 품목이 시작할 x 위치
+  let slotStart=0;
 
-  for(const{box,idx}of sorted){
-    if(box.qty<=0)continue;
-    if(currentWeight>=maxKg)break;
-    if(slotStart>=L)break;
+  for(const{b:box,i:idx}of sorted){
+    if(!box.qty)continue;
+    if(usedWeight>=maxKg||slotStart>=L)break;
 
-    const orients=getAllowedOrientations(box);
+    const orients=getOrients(box);
+    // 이 품목에 가장 적합한 방향 선택:
+    // 조건: dx는 가능한 작게(컬럼 효율), dy×dz는 가능한 크게(단면 활용)
+    // → 모든 방향 중 컨테이너에 들어가는 것 중 dx 가장 작은 것 선택
+    let bestOr=null;
+    for(const o of orients){
+      const[dx,dy,dz]=o;
+      if(dx>L-slotStart||dy>W||dz>H)continue;
+      if(!bestOr||dx<bestOr[0]||(dx===bestOr[0]&&dy*dz>bestOr[1]*bestOr[2]))
+        bestOr=o;
+    }
+    if(!bestOr)continue;
+    const[bDx,bDy,bDz]=bestOr;
 
-    // 이 품목 전용 EP 풀: slotStart에서 시작
-    let eps=[{x:slotStart,y:0,z:0}];
-    let slotEnd=slotStart; // 이 품목이 실제로 차지한 x 최댓값
+    let productMaxX=slotStart;
+    let remaining=box.qty;
+    let cx=slotStart; // 현재 컬럼의 x 시작
 
-    for(let i=0;i<box.qty;i++){
-      if(currentWeight+box.weight>maxKg)break;
-
-      let bestEP=null,bestOr=null,bestScore=Infinity;
-
-      for(const ep of eps){
-        // x 좌표가 slotStart 미만인 EP는 무시 (이전 품목 구역 침범 방지)
-        if(ep.x<slotStart)continue;
-        for(const o of orients){
-          if(ep.x+o.bX>L||ep.y+o.bY>W||ep.z+o.H>H)continue;
-          const cand={x:ep.x,y:ep.y,z:ep.z,dx:o.bX,dy:o.bY,dz:o.H};
+    outerLoop:
+    while(remaining>0&&cx+bDx<=L&&usedWeight<maxKg){
+      // 이 x 컬럼(cx ~ cx+bDx) 을 y×z 단면으로 채움
+      let cy=0;
+      while(cy+bDy<=W&&remaining>0&&usedWeight<maxKg){
+        let cz=0;
+        while(cz+bDz<=H&&remaining>0&&usedWeight<maxKg){
+          const cand={x:cx,y:cy,z:cz,dx:bDx,dy:bDy,dz:bDz};
+          // 충돌 검사 (다른 품목 박스 포함)
           let col=false;
-          for(const p of allPlaced){if(overlap(cand,p)){col=true;break;}}
-          if(col)continue;
-          if(support(cand,allPlaced)<MIN_SUPPORT)continue;
-          // 점수: z 낮게→y 낮게→x 낮게 (Bottom-Left 우선)
-          const score=ep.z*L*W*1000+ep.y*L+ep.x;
-          if(score<bestScore){bestScore=score;bestEP=ep;bestOr=o;}
+          for(const p of placed){
+            if(cx<p.x+p.dx&&cx+bDx>p.x&&
+               cy<p.y+p.dy&&cy+bDy>p.y&&
+               cz<p.z+p.dz&&cz+bDz>p.z){col=true;break;}
+          }
+          if(!col){
+            placed.push({x:cx,y:cy,z:cz,dx:bDx,dy:bDy,dz:bDz,
+              name:box.name,color:box.color,boxIdx:idx});
+            usedWeight+=box.weight;
+            placedByIdx[idx]=(placedByIdx[idx]||0)+1;
+            remaining--;
+            if(cx+bDx>productMaxX)productMaxX=cx+bDx;
+          }
+          cz+=bDz;
         }
+        cy+=bDy;
       }
-      if(!bestEP)break;
-
-      const pl={
-        x:bestEP.x,y:bestEP.y,z:bestEP.z,
-        dx:bestOr.bX,dy:bestOr.bY,dz:bestOr.H,
-        name:box.name,color:box.color,boxIdx:idx
-      };
-      allPlaced.push(pl);
-      currentWeight+=box.weight;
-      placedByIdx[idx]=(placedByIdx[idx]||0)+1;
-
-      // 이 품목이 차지한 x 최댓값 갱신
-      if(pl.x+pl.dx>slotEnd)slotEnd=pl.x+pl.dx;
-
-      // EP 갱신: 박스 내부에 묻힌 EP 제거 후 3방향 새 EP 추가
-      for(let k=eps.length-1;k>=0;k--){
-        const e=eps[k];
-        if(e.x>=pl.x&&e.x<pl.x+pl.dx&&
-           e.y>=pl.y&&e.y<pl.y+pl.dy&&
-           e.z>=pl.z&&e.z<pl.z+pl.dz)eps.splice(k,1);
-      }
-      for(const nep of[
-        {x:pl.x+pl.dx,y:pl.y,      z:pl.z},
-        {x:pl.x,      y:pl.y+pl.dy,z:pl.z},
-        {x:pl.x,      y:pl.y,      z:pl.z+pl.dz}
-      ]){
-        if(nep.x<slotStart||nep.x>=L||nep.y>=W||nep.z>=H)continue;
-        if(eps.some(e=>e.x===nep.x&&e.y===nep.y&&e.z===nep.z))continue;
-        eps.push(nep);
-      }
+      cx+=bDx; // 다음 컬럼으로
     }
 
-    // 다음 품목의 시작 x = 이 품목이 실제로 차지한 x 최댓값
-    if(slotEnd>slotStart)slotStart=slotEnd;
+    // 이 품목 완료 → slotStart 업데이트
+    if(productMaxX>slotStart)slotStart=productMaxX;
   }
 
-  Object.keys(placedByIdx).forEach(i=>{remainingBoxes[i].qty-=placedByIdx[i];});
-  const usedVol=allPlaced.reduce((s,p)=>s+p.dx*p.dy*p.dz,0);
+  Object.keys(placedByIdx).forEach(i=>{remainingBoxes[+i].qty-=placedByIdx[+i];});
+  const usedVol=placed.reduce((s,p)=>s+p.dx*p.dy*p.dz,0);
   return{
-    packed:allPlaced,
+    packed:placed,
     volPct:(100*usedVol/(L*W*H)).toFixed(1),
-    weightUsed:currentWeight,
-    weightPct:maxKg>0?(100*currentWeight/maxKg).toFixed(1):"0",
+    weightUsed:usedWeight,
+    weightPct:maxKg>0?(100*usedWeight/maxKg).toFixed(1):"0",
     placedByIdx
   };
 }
@@ -418,7 +397,9 @@ function edgeTrace(x0,y0,z0,dx,dy,dz,name){
   [[x0,y0,z0,x1,y0,z0],[x1,y0,z0,x1,y1,z0],[x1,y1,z0,x0,y1,z0],[x0,y1,z0,x0,y0,z0],
    [x0,y0,z1,x1,y0,z1],[x1,y0,z1,x1,y1,z1],[x1,y1,z1,x0,y1,z1],[x0,y1,z1,x0,y0,z1],
    [x0,y0,z0,x0,y0,z1],[x1,y0,z0,x1,y0,z1],[x1,y1,z0,x1,y1,z1],[x0,y1,z0,x0,y1,z1]]
-  .forEach(([ax,ay,az,bx,by,bz])=>{ex.push(ax,bx,null);ey.push(ay,by,null);ez.push(az,bz,null);});
+  .forEach(([ax,ay,az,bx,by,bz])=>{
+    ex.push(ax,bx,null);ey.push(ay,by,null);ez.push(az,bz,null);
+  });
   return{type:'scatter3d',mode:'lines',x:ex,y:ey,z:ez,
     line:{color:'rgba(180,0,0,0.8)',width:1},
     name,legendgroup:name,showlegend:false,hoverinfo:'skip'};
@@ -426,74 +407,76 @@ function edgeTrace(x0,y0,z0,dx,dy,dz,name){
 
 // ── 시뮬레이션 실행 ──────────────────────────────────────
 function runSimulation(){
-  if(!containerList.length||!boxes.length){alert("컨테이너와 화물을 모두 추가해주세요.");return;}
-
-  const initialQty=boxes.map(b=>b.qty);
-  const remaining=boxes.map(b=>({...b,allowedBases:[...b.allowedBases]}));
+  if(!containerList.length||!boxes.length){
+    alert("컨테이너와 화물을 모두 추가해주세요.");return;
+  }
+  const initQty=boxes.map(b=>b.qty);
+  const rem=boxes.map(b=>({...b,allowedBases:[...b.allowedBases]}));
   const slots=[];
   containerList.forEach(c=>{for(let i=0;i<c.qty;i++)slots.push({...c});});
 
-  const allResults=[],traces=[],shownLeg=new Set();
-  let totalPacked=0,offsetX=0;
+  const results=[],traces=[],leg=new Set();
+  let packed=0,offX=0;
 
-  slots.forEach((cont,i)=>{
+  slots.forEach((cont,si)=>{
     const ci=CONTAINERS[cont.key];
-    const res=packContainer({L:ci.L,W:ci.W,H:ci.H,maxKg:cont.maxKg},remaining);
-    allResults.push({name:`${ci.name} #${i+1}`,key:cont.key,...res});
-    totalPacked+=res.packed.length;
+    const r=packContainer({L:ci.L,W:ci.W,H:ci.H,maxKg:cont.maxKg},rem);
+    results.push({name:`${ci.name}#${si+1}`,key:cont.key,...r});
+    packed+=r.packed.length;
 
     // 컨테이너 외곽
     traces.push({type:'mesh3d',showlegend:false,hoverinfo:'skip',
-      x:[offsetX,offsetX+ci.L,offsetX+ci.L,offsetX,offsetX,offsetX+ci.L,offsetX+ci.L,offsetX],
-      y:[0,0,ci.W,ci.W,0,0,ci.W,ci.W],z:[0,0,0,0,ci.H,ci.H,ci.H,ci.H],
+      x:[offX,offX+ci.L,offX+ci.L,offX,offX,offX+ci.L,offX+ci.L,offX],
+      y:[0,0,ci.W,ci.W,0,0,ci.W,ci.W],
+      z:[0,0,0,0,ci.H,ci.H,ci.H,ci.H],
       i:[0,0,0,0,4,4,6,6,4,0,3,3],j:[3,4,1,2,5,6,5,2,0,1,6,7],k:[7,0,2,3,6,7,1,1,5,5,2,6],
       color:'lightgray',opacity:0.15});
 
-    res.packed.forEach(p=>{
-      const x=[p.x+offsetX,p.x+p.dx+offsetX,p.x+p.dx+offsetX,p.x+offsetX,
-               p.x+offsetX,p.x+p.dx+offsetX,p.x+p.dx+offsetX,p.x+offsetX];
-      const y=[p.y,p.y,p.y+p.dy,p.y+p.dy,p.y,p.y,p.y+p.dy,p.y+p.dy];
-      const z=[p.z,p.z,p.z,p.z,p.z+p.dz,p.z+p.dz,p.z+p.dz,p.z+p.dz];
-      const show=!shownLeg.has(p.name);if(show)shownLeg.add(p.name);
-      traces.push({type:'mesh3d',x,y,z,
+    r.packed.forEach(p=>{
+      const X=p.x+offX;
+      const xs=[X,X+p.dx,X+p.dx,X,X,X+p.dx,X+p.dx,X];
+      const ys=[p.y,p.y,p.y+p.dy,p.y+p.dy,p.y,p.y,p.y+p.dy,p.y+p.dy];
+      const zs=[p.z,p.z,p.z,p.z,p.z+p.dz,p.z+p.dz,p.z+p.dz,p.z+p.dz];
+      const show=!leg.has(p.name);if(show)leg.add(p.name);
+      traces.push({type:'mesh3d',x:xs,y:ys,z:zs,
         i:[0,0,0,0,4,4,6,6,4,0,3,3],j:[3,4,1,2,5,6,5,2,0,1,6,7],k:[7,0,2,3,6,7,1,1,5,5,2,6],
         color:p.color,opacity:0.88,flatshading:true,
         name:p.name,legendgroup:p.name,showlegend:show,
-        hovertext:`${p.name}<br>위치:(${p.x},${p.y},${p.z})<br>크기:${p.dx}×${p.dy}×${p.dz}`,
+        hovertext:`${p.name}<br>(${p.x},${p.y},${p.z})<br>${p.dx}×${p.dy}×${p.dz}`,
         hoverinfo:'text'});
-      traces.push(edgeTrace(p.x+offsetX,p.y,p.z,p.dx,p.dy,p.dz,p.name));
+      traces.push(edgeTrace(X,p.y,p.z,p.dx,p.dy,p.dz,p.name));
     });
-    offsetX+=ci.L+3000;
+    offX+=ci.L+3000;
   });
-  const sceneW=offsetX||1;
+  const sceneW=offX||1;
 
   // 결과 요약
-  const totalReq=initialQty.reduce((a,b)=>a+b,0);
-  const totalUnp=remaining.reduce((s,b)=>s+b.qty,0);
-  const pct=((totalPacked/totalReq)*100).toFixed(1);
-  const byWeight=[...boxes.map((b,i)=>({...b,oi:i}))].sort((a,b)=>b.weight-a.weight);
+  const totalReq=initQty.reduce((a,b)=>a+b,0);
+  const totalUnp=rem.reduce((s,b)=>s+b.qty,0);
+  const pct=((packed/totalReq)*100).toFixed(1);
+  const byW=[...boxes.map((b,i)=>({...b,oi:i}))].sort((a,b)=>b.weight-a.weight);
 
   let html=`<div style="margin-bottom:20px;">
     <div class="stat-card"><div class="label">총 적재 박스</div>
-      <div class="value">${totalPacked.toLocaleString()} / ${totalReq.toLocaleString()}</div></div>
+      <div class="value">${packed.toLocaleString()} / ${totalReq.toLocaleString()}</div></div>
     <div class="stat-card"><div class="label">전체 적재율</div>
       <div class="value">${pct}%</div></div>
     <div class="stat-card"><div class="label">사용 컨테이너</div>
-      <div class="value">${allResults.length}개</div></div>
+      <div class="value">${results.length}개</div></div>
     <div class="stat-card"><div class="label">미적재 박스</div>
       <div class="value" style="color:${totalUnp>0?'#dc3545':'#28a745'};">${totalUnp.toLocaleString()}개</div></div>
   </div>
-  <h3>품목별 적재 결과 <span style="font-size:13px;font-weight:normal;color:#555;">(무게 무거운 순 → x축 앞 구역부터)</span></h3>
-  <table><thead><tr><th>적재순서</th><th>색상</th><th>품목</th><th>무게(kg/개)</th>
+  <h3>품목별 적재 결과 <span style="font-size:13px;font-weight:normal;color:#555;">(무게 무거운 순 → x=0부터 순서대로)</span></h3>
+  <table><thead><tr><th>순서</th><th>색상</th><th>품목</th><th>무게(kg/개)</th>
     <th>요청</th><th>적재</th><th>미적재</th><th>적재율</th><th>상태</th></tr></thead><tbody>`;
 
-  byWeight.forEach((b,rank)=>{
-    const i=b.oi,req=initialQty[i],unp=remaining[i].qty,pkd=req-unp;
+  byW.forEach((b,rank)=>{
+    const i=b.oi,req=initQty[i],unp=rem[i].qty,pkd=req-unp;
     const p2=req>0?((pkd/req)*100).toFixed(1):0;
     const badge=pkd===req?'<span class="badge full">완전 적재</span>':
                  pkd===0 ?'<span class="badge none">적재 실패</span>':
                            '<span class="badge partial">부분 적재</span>';
-    html+=`<tr><td><strong>${rank+1}순위</strong></td>
+    html+=`<tr><td><strong>${rank+1}</strong></td>
       <td><span class="color-swatch" style="background:${b.color}"></span></td>
       <td>${b.name}</td><td>${b.weight}kg</td>
       <td>${req}</td><td>${pkd}</td><td>${unp}</td><td>${p2}%</td><td>${badge}</td></tr>`;
@@ -503,7 +486,7 @@ function runSimulation(){
   <table><thead><tr><th>컨테이너</th><th>적재 박스</th><th>체적 활용률</th>
     <th>사용 중량</th><th>중량 활용률</th><th>품목 구성(무게순)</th></tr></thead><tbody>`;
 
-  allResults.forEach(r=>{
+  results.forEach(r=>{
     const comp=Object.keys(r.placedByIdx)
       .map(i=>({i:+i,cnt:r.placedByIdx[i],w:boxes[+i].weight}))
       .sort((a,b)=>b.w-a.w)
@@ -511,7 +494,7 @@ function runSimulation(){
       .join(" &nbsp; ")||'<span style="color:#999;">(비어있음)</span>';
     const ci=CONTAINERS[r.key];
     html+=`<tr><td>${r.name}</td><td>${r.packed.length}</td><td>${r.volPct}%</td>
-      <td>${r.weightUsed.toFixed(0)} / ${ci.defaultMaxKg.toLocaleString()}kg</td>
+      <td>${r.weightUsed.toFixed(0)}/${ci.defaultMaxKg.toLocaleString()}kg</td>
       <td>${r.weightPct}%</td><td style="text-align:left;">${comp}</td></tr>`;
   });
   html+=`</tbody></table>`;
@@ -522,14 +505,16 @@ function runSimulation(){
   const maxY=Math.max(...Object.values(CONTAINERS).map(c=>c.W))*1.1;
   const maxZ=Math.max(...Object.values(CONTAINERS).map(c=>c.H))*1.1;
   Plotly.newPlot('plot',traces,{
-    title:`컨테이너 적재 3D — ${totalPacked}/${totalReq}박스 (${pct}%)`,
+    title:`컨테이너 적재 3D — ${packed}/${totalReq}박스 (${pct}%)`,
     scene:{
       xaxis:{title:'Length(mm)',range:[0,sceneW]},
       yaxis:{title:'Width(mm)'},zaxis:{title:'Height(mm)'},
-      aspectmode:'manual',aspectratio:{x:1,y:maxY/sceneW,z:maxZ/sceneW},
+      aspectmode:'manual',
+      aspectratio:{x:1,y:maxY/sceneW,z:maxZ/sceneW},
       camera:{eye:{x:1.7,y:1.5,z:1.2}}
     },
-    legend:{itemsizing:'constant'},margin:{t:80,b:60,l:60,r:60}
+    legend:{itemsizing:'constant'},
+    margin:{t:80,b:60,l:60,r:60}
   });
   document.getElementById("result").scrollIntoView({behavior:"smooth",block:"start"});
 }
