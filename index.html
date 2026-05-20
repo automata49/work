@@ -41,7 +41,7 @@ details summary{cursor:pointer;font-weight:bold;padding:4px 0;}
 </head>
 <body>
 <h1>컨테이너 적재 3D 시뮬레이터 v2.0</h1>
-<p class="subtitle">품목별 구역 분리 혼적 · Column-Fill 알고리즘</p>
+<p class="subtitle">품목별 구역 분리 · Layer-by-Layer(1단→2단→3단) 적재</p>
 
 <div class="section">
   <h2>1. 사용할 컨테이너 추가</h2>
@@ -68,8 +68,8 @@ details summary{cursor:pointer;font-weight:bold;padding:4px 0;}
 <div class="section">
   <h2>2. 화물 박스 입력 및 수정</h2>
   <div class="info-banner">
-    <strong>박스당 무게가 무거운 품목부터</strong> x=0에서 시작해 컬럼 단위로 쌓습니다.
-    한 컬럼(y×z 단면)이 꽉 차면 다음 컬럼(+x)으로 이동, 품목이 소진되면 다음 품목 구역이 시작됩니다.
+    <strong>박스당 무게가 무거운 품목부터</strong> 1단(z=0) 전체 → 2단 전체 → 3단 순서로 적재합니다.
+    품목별로 x구역이 분리되어 절대 섞이지 않습니다.
   </div>
   <label>박스 이름</label>
   <input type="text" id="boxName" placeholder="예: Cargo1">
@@ -112,10 +112,10 @@ details summary{cursor:pointer;font-weight:bold;padding:4px 0;}
 
 <div class="section">
   <div class="rule-banner">
-    📦 <strong>적재 규칙:</strong>
-    ① 박스당 무게 내림차순으로 품목 정렬 &nbsp;|&nbsp;
-    ② 각 품목은 x=slotStart에서 시작, y·z 단면을 가득 채운 후 +x로 이동 &nbsp;|&nbsp;
-    ③ 품목 완료 → slotStart 갱신 → 다음 품목 시작. 품목 간 구역 절대 혼합 없음
+    📦 <strong>적재 순서:</strong>
+    ① 품목을 박스당 무게 내림차순 정렬 &nbsp;|&nbsp;
+    ② 각 품목은 <strong>1단(z=0) 바닥 전체 → 2단 → 3단</strong> 순으로 적재 &nbsp;|&nbsp;
+    ③ 품목 완료 후 x구역 이동 → 다음 품목 시작
   </div>
   <button onclick="runSimulation()" style="font-size:20px;padding:15px 50px;">▶ 3D 시뮬레이션 실행</button>
 </div>
@@ -127,7 +127,7 @@ details summary{cursor:pointer;font-weight:bold;padding:4px 0;}
 </div>
 
 <script>
-// ── 상수 ────────────────────────────────────────────────
+// ── 컨테이너 스펙 ────────────────────────────────────────
 const CONTAINERS={
   "20DC":{name:"20ft Dry",       L:5890, W:2350,H:2390,defaultMaxKg:15000},
   "40DC":{name:"40ft Dry",       L:12030,W:2350,H:2390,defaultMaxKg:18000},
@@ -146,38 +146,37 @@ const PAL=[
   '#E59866','#5499C7','#A569BD','#45B39D','#F5B041',
   '#FF6B9D','#C44569','#7BED9F','#70A1FF','#5352ED'
 ];
-
-let containerList=[],boxes=[],editingIdx=-1;
+let containerList=[],boxes=[],editIdx=-1;
 
 // ── UI ───────────────────────────────────────────────────
 function addContainers(){
   const key=document.getElementById("containerSelect").value;
   const qty=parseInt(document.getElementById("containerQty").value)||1;
   let kg=parseFloat(document.getElementById("containerMaxKg").value);
-  if(isNaN(kg)||kg<=0) kg=CONTAINERS[key].defaultMaxKg;
+  if(isNaN(kg)||kg<=0)kg=CONTAINERS[key].defaultMaxKg;
   const ex=containerList.find(c=>c.key===key);
   if(ex){ex.qty+=qty;ex.maxKg=kg;}else containerList.push({key,qty,maxKg:kg});
-  renderContainerTable();
+  renderCT();
 }
-function renderContainerTable(){
+function renderCT(){
   const tb=document.querySelector("#containerTable tbody");tb.innerHTML="";
   containerList.forEach((c,i)=>{
     const tr=document.createElement("tr");
     tr.innerHTML=`<td>${CONTAINERS[c.key].name}(${c.key})</td><td>${c.qty}</td>
       <td>${c.maxKg.toLocaleString()}</td>
-      <td><button class="del" onclick="removeContainer(${i})">삭제</button></td>`;
+      <td><button class="del" onclick="rmCont(${i})">삭제</button></td>`;
     tb.appendChild(tr);
   });
 }
-function removeContainer(i){containerList.splice(i,1);renderContainerTable();}
+function rmCont(i){containerList.splice(i,1);renderCT();}
 
 function readForm(){
   const name=document.getElementById("boxName").value.trim()||"Cargo"+(boxes.length+1);
-  const l=parseInt(document.getElementById("boxL").value);
-  const w=parseInt(document.getElementById("boxW").value);
-  const h=parseInt(document.getElementById("boxH").value);
-  const qty=parseInt(document.getElementById("boxQty").value);
-  const wt=parseFloat(document.getElementById("boxWeight").value)||0;
+  const l=+document.getElementById("boxL").value;
+  const w=+document.getElementById("boxW").value;
+  const h=+document.getElementById("boxH").value;
+  const qty=+document.getElementById("boxQty").value;
+  const wt=+document.getElementById("boxWeight").value||0;
   const ab=[];
   if(document.getElementById("baseLW").checked)ab.push("LW");
   if(document.getElementById("baseWL").checked)ab.push("WL");
@@ -190,10 +189,10 @@ function readForm(){
 function addBox(){
   const d=readForm();if(!d)return;
   d.color=PAL[boxes.length%PAL.length];
-  boxes.push(d);renderBoxTable();clearForm();
+  boxes.push(d);renderBT();clearForm();
 }
 function editBox(i){
-  const b=boxes[i];editingIdx=i;
+  const b=boxes[i];editIdx=i;
   document.getElementById("boxName").value=b.name;
   document.getElementById("boxL").value=b.l;
   document.getElementById("boxW").value=b.w;
@@ -209,13 +208,13 @@ function editBox(i){
   document.getElementById("cancelBtn").style.display="inline-block";
 }
 function applyEdit(){
-  if(editingIdx<0)return;
+  if(editIdx<0)return;
   const d=readForm();if(!d)return;
-  d.color=boxes[editingIdx].color;
-  boxes[editingIdx]=d;renderBoxTable();cancelEdit();
+  d.color=boxes[editIdx].color;
+  boxes[editIdx]=d;renderBT();cancelEdit();
 }
 function cancelEdit(){
-  editingIdx=-1;clearForm();
+  editIdx=-1;clearForm();
   document.getElementById("addBtn").style.display="inline-block";
   document.getElementById("applyBtn").style.display="none";
   document.getElementById("cancelBtn").style.display="none";
@@ -227,7 +226,7 @@ function clearForm(){
   document.getElementById("baseLW").checked=true;
   ["baseWL","baseWH","baseHL"].forEach(id=>document.getElementById(id).checked=false);
 }
-function renderBoxTable(){
+function renderBT(){
   const tb=document.querySelector("#boxTable tbody");tb.innerHTML="";
   let tv=0,tw=0,tq=0;
   boxes.forEach((b,i)=>{
@@ -240,16 +239,16 @@ function renderBoxTable(){
       <td>${vol.toFixed(3)}</td><td>${wt.toFixed(1)}</td>
       <td>${b.allowedBases.join(", ")}</td>
       <td><button class="edit" onclick="editBox(${i})">수정</button>
-          <button class="del"  onclick="removeBox(${i})">삭제</button></td>`;
+          <button class="del"  onclick="rmBox(${i})">삭제</button></td>`;
     tb.appendChild(tr);
   });
   document.getElementById("boxTotals").innerHTML=!boxes.length?"":
     `합계: 품목 ${boxes.length}종 · 박스 ${tq.toLocaleString()}개 · 체적 ${tv.toFixed(3)} ㎥ · 중량 ${tw.toFixed(1)} kg`;
 }
-function removeBox(i){if(confirm("삭제?")){ boxes.splice(i,1);renderBoxTable();}}
+function rmBox(i){if(confirm("삭제?")){boxes.splice(i,1);renderBT();}}
 function clearAllBoxes(){
   if(!boxes.length)return;
-  if(confirm(`${boxes.length}개 품목 전체 삭제?`)){boxes=[];renderBoxTable();}
+  if(confirm(`전체 삭제?`)){boxes=[];renderBT();}
 }
 function bulkAddBoxes(){
   const text=document.getElementById("bulkInput").value.trim();
@@ -265,7 +264,7 @@ function bulkAddBoxes(){
       allowedBases:["LW"],color:PAL[boxes.length%PAL.length]});
     added++;
   }
-  renderBoxTable();document.getElementById("bulkInput").value="";
+  renderBT();document.getElementById("bulkInput").value="";
   alert(`${added}개 추가${skip?` (${skip}줄 건너뜀)`:""}`);
 }
 function loadSampleData(){
@@ -277,39 +276,54 @@ function loadSampleData(){
    {name:"Carton-S",l:400, w:300, h:300, qty:50,weight:8},
    {name:"LongBox", l:2000,w:600, h:600, qty:5, weight:110}]
   .forEach((s,i)=>boxes.push({...s,allowedBases:["LW"],color:PAL[i%PAL.length]}));
-  renderBoxTable();
+  renderBT();
   if(!containerList.length){
     containerList.push({key:"40HC",qty:1,maxKg:CONTAINERS["40HC"].defaultMaxKg});
-    renderContainerTable();
+    renderCT();
   }
 }
 
-// ── 방향 생성 ────────────────────────────────────────────
+// ── 방향 후보 생성 ───────────────────────────────────────
 function getOrients(box){
   const{l,w,h,allowedBases:ab}=box,o=[];
-  if(ab.includes("LW")){o.push([l,w,h]);o.push([w,l,h]);}
-  if(ab.includes("WL")&&!ab.includes("LW")){o.push([w,l,h]);o.push([l,w,h]);}
-  if(ab.includes("WH")){o.push([w,h,l]);o.push([h,w,l]);}
-  if(ab.includes("HL")){o.push([h,l,w]);o.push([l,h,w]);}
-  return o; // [dx, dy, dz]
+  // 반환: {dx, dy, dz}  dx=Length방향, dy=Width방향, dz=Height방향
+  if(ab.includes("LW")){
+    o.push({dx:l,dy:w,dz:h});
+    o.push({dx:w,dy:l,dz:h});
+  }
+  if(ab.includes("WL")&&!ab.includes("LW")){
+    o.push({dx:w,dy:l,dz:h});
+    o.push({dx:l,dy:w,dz:h});
+  }
+  if(ab.includes("WH")){
+    o.push({dx:w,dy:h,dz:l});
+    o.push({dx:h,dy:w,dz:l});
+  }
+  if(ab.includes("HL")){
+    o.push({dx:h,dy:l,dz:w});
+    o.push({dx:l,dy:h,dz:w});
+  }
+  return o;
 }
 
-// ── 핵심 알고리즘: Column-Fill + Slot 분리 ───────────────
+// ── 핵심 적재 엔진: Layer-by-Layer + Slot 분리 ──────────
 //
-// 【설계 원칙】
-//  컨테이너를 x축 방향으로 "슬라이스(slice)"하여 품목별 구역을 배정한다.
+// 【적재 순서】
+//  1. 품목을 박스당 무게 내림차순 정렬
+//  2. 각 품목마다:
+//     a. 사용 가능한 방향(orient) 중 컨테이너에 맞는 것 선택
+//     b. z=0(1단) 레이어 전체를 x·y 방향으로 채움
+//        → x: slotStart부터 +dx씩 증가
+//        → y: 0부터 +dy씩 증가
+//        → 이 레이어가 가득 차거나 수량 소진 시 다음 단계
+//     c. z=dz(2단) 레이어 전체를 같은 방식으로 채움
+//     d. z=2*dz(3단) ... 컨테이너 높이 H까지 반복
+//     e. 품목 완료 → slotEnd(이 품목 x 최댓값) → 다음 품목 slotStart
 //
-//  각 품목은 다음 절차로 적재:
-//    Step 1. curX = slotStart (이 품목의 x 시작점)
-//    Step 2. 해당 x에서 y=0, z=0 부터 시작해 y×z 단면을 Bottom-Left 방식으로 채움
-//    Step 3. y×z 단면이 꽉 차거나 남은 박스가 없으면 curX += 박스dx → Step 2 반복
-//    Step 4. 더 이상 박스를 놓을 수 없으면 이 품목 완료
-//    Step 5. slotStart = 이 품목의 실제 x 최댓값 → 다음 품목 시작
-//
-//  y×z 단면 채우기(fillColumn):
-//    - 현재 (cx, cy, cz) 위치에 박스를 놓을 수 있으면 놓음
-//    - cz += dz → z축 가득 차면 cz=0, cy += dy → y축 가득 차면 다음 x slice
-//    - 이미 놓인 박스와 충돌 검사 포함 (다른 품목 박스와도)
+// 【보장 사항】
+//  - 1단 바닥이 완성되기 전에 절대 2단으로 올라가지 않음
+//  - 품목별 x구역이 물리적으로 분리됨
+//  - 중량 제한 준수
 //
 function packContainer(container, remainingBoxes){
   const{L,W,H,maxKg}=container;
@@ -321,61 +335,56 @@ function packContainer(container, remainingBoxes){
   const sorted=[...remainingBoxes.map((b,i)=>({b,i}))]
     .sort((a,b2)=>b2.b.weight-a.b.weight);
 
-  let slotStart=0;
+  let slotStart=0;  // 이 품목의 x 시작점
 
   for(const{b:box,i:idx}of sorted){
     if(!box.qty)continue;
     if(usedWeight>=maxKg||slotStart>=L)break;
 
-    const orients=getOrients(box);
-    // 이 품목에 가장 적합한 방향 선택:
-    // 조건: dx는 가능한 작게(컬럼 효율), dy×dz는 가능한 크게(단면 활용)
-    // → 모든 방향 중 컨테이너에 들어가는 것 중 dx 가장 작은 것 선택
-    let bestOr=null;
-    for(const o of orients){
-      const[dx,dy,dz]=o;
-      if(dx>L-slotStart||dy>W||dz>H)continue;
-      if(!bestOr||dx<bestOr[0]||(dx===bestOr[0]&&dy*dz>bestOr[1]*bestOr[2]))
-        bestOr=o;
-    }
-    if(!bestOr)continue;
-    const[bDx,bDy,bDz]=bestOr;
+    // 이 박스에 적합한 방향 선택
+    // 우선순위: 컨테이너에 들어가는 방향 중
+    //   dz(높이) 가장 작은 것 → 단수를 최대로 활용
+    //   dy 가장 작은 것 → Width 방향 빈틈 최소화
+    const orients=getOrients(box).filter(o=>
+      o.dx<=L-slotStart && o.dy<=W && o.dz<=H
+    );
+    if(!orients.length)continue;
 
+    // 선택 기준: dz 오름차순 → dy 오름차순 → dx 오름차순
+    orients.sort((a,b2)=>a.dz-b2.dz||a.dy-b2.dy||a.dx-b2.dx);
+    const{dx,dy,dz}=orients[0];
+
+    let rem=box.qty;
     let productMaxX=slotStart;
-    let remaining=box.qty;
-    let cx=slotStart; // 현재 컬럼의 x 시작
 
-    outerLoop:
-    while(remaining>0&&cx+bDx<=L&&usedWeight<maxKg){
-      // 이 x 컬럼(cx ~ cx+bDx) 을 y×z 단면으로 채움
-      let cy=0;
-      while(cy+bDy<=W&&remaining>0&&usedWeight<maxKg){
-        let cz=0;
-        while(cz+bDz<=H&&remaining>0&&usedWeight<maxKg){
-          const cand={x:cx,y:cy,z:cz,dx:bDx,dy:bDy,dz:bDz};
-          // 충돌 검사 (다른 품목 박스 포함)
+    // ── Layer-by-Layer: z(단) 우선 ──────────────────────
+    // z 레이어(1단→2단→3단) 순으로 순회
+    zLoop:
+    for(let cz=0; cz+dz<=H && rem>0 && usedWeight<maxKg; cz+=dz){
+      // 이 z 레이어에서 x·y 전체 채우기
+      for(let cx=slotStart; cx+dx<=L && rem>0 && usedWeight<maxKg; cx+=dx){
+        for(let cy=0; cy+dy<=W && rem>0 && usedWeight<maxKg; cy+=dy){
+
+          // 충돌 검사 (다른 품목 박스와도)
+          const nx=cx,ny=cy,nz=cz;
           let col=false;
           for(const p of placed){
-            if(cx<p.x+p.dx&&cx+bDx>p.x&&
-               cy<p.y+p.dy&&cy+bDy>p.y&&
-               cz<p.z+p.dz&&cz+bDz>p.z){col=true;break;}
+            if(nx<p.x+p.dx&&nx+dx>p.x &&
+               ny<p.y+p.dy&&ny+dy>p.y &&
+               nz<p.z+p.dz&&nz+dz>p.z){col=true;break;}
           }
-          if(!col){
-            placed.push({x:cx,y:cy,z:cz,dx:bDx,dy:bDy,dz:bDz,
-              name:box.name,color:box.color,boxIdx:idx});
-            usedWeight+=box.weight;
-            placedByIdx[idx]=(placedByIdx[idx]||0)+1;
-            remaining--;
-            if(cx+bDx>productMaxX)productMaxX=cx+bDx;
-          }
-          cz+=bDz;
+          if(col)continue;
+
+          placed.push({x:cx,y:cy,z:cz,dx,dy,dz,
+            name:box.name,color:box.color,boxIdx:idx});
+          usedWeight+=box.weight;
+          placedByIdx[idx]=(placedByIdx[idx]||0)+1;
+          rem--;
+          if(cx+dx>productMaxX)productMaxX=cx+dx;
         }
-        cy+=bDy;
       }
-      cx+=bDx; // 다음 컬럼으로
     }
 
-    // 이 품목 완료 → slotStart 업데이트
     if(productMaxX>slotStart)slotStart=productMaxX;
   }
 
@@ -416,13 +425,13 @@ function runSimulation(){
   containerList.forEach(c=>{for(let i=0;i<c.qty;i++)slots.push({...c});});
 
   const results=[],traces=[],leg=new Set();
-  let packed=0,offX=0;
+  let totalPacked=0,offX=0;
 
   slots.forEach((cont,si)=>{
     const ci=CONTAINERS[cont.key];
     const r=packContainer({L:ci.L,W:ci.W,H:ci.H,maxKg:cont.maxKg},rem);
     results.push({name:`${ci.name}#${si+1}`,key:cont.key,...r});
-    packed+=r.packed.length;
+    totalPacked+=r.packed.length;
 
     // 컨테이너 외곽
     traces.push({type:'mesh3d',showlegend:false,hoverinfo:'skip',
@@ -450,15 +459,15 @@ function runSimulation(){
   });
   const sceneW=offX||1;
 
-  // 결과 요약
+  // ── 결과 요약 ────────────────────────────────────────
   const totalReq=initQty.reduce((a,b)=>a+b,0);
   const totalUnp=rem.reduce((s,b)=>s+b.qty,0);
-  const pct=((packed/totalReq)*100).toFixed(1);
+  const pct=((totalPacked/totalReq)*100).toFixed(1);
   const byW=[...boxes.map((b,i)=>({...b,oi:i}))].sort((a,b)=>b.weight-a.weight);
 
   let html=`<div style="margin-bottom:20px;">
     <div class="stat-card"><div class="label">총 적재 박스</div>
-      <div class="value">${packed.toLocaleString()} / ${totalReq.toLocaleString()}</div></div>
+      <div class="value">${totalPacked.toLocaleString()} / ${totalReq.toLocaleString()}</div></div>
     <div class="stat-card"><div class="label">전체 적재율</div>
       <div class="value">${pct}%</div></div>
     <div class="stat-card"><div class="label">사용 컨테이너</div>
@@ -466,7 +475,7 @@ function runSimulation(){
     <div class="stat-card"><div class="label">미적재 박스</div>
       <div class="value" style="color:${totalUnp>0?'#dc3545':'#28a745'};">${totalUnp.toLocaleString()}개</div></div>
   </div>
-  <h3>품목별 적재 결과 <span style="font-size:13px;font-weight:normal;color:#555;">(무게 무거운 순 → x=0부터 순서대로)</span></h3>
+  <h3>품목별 적재 결과 <span style="font-size:13px;font-weight:normal;color:#555;">(무게 무거운 순 → 1단→2단→3단 순서로 적재)</span></h3>
   <table><thead><tr><th>순서</th><th>색상</th><th>품목</th><th>무게(kg/개)</th>
     <th>요청</th><th>적재</th><th>미적재</th><th>적재율</th><th>상태</th></tr></thead><tbody>`;
 
@@ -505,10 +514,11 @@ function runSimulation(){
   const maxY=Math.max(...Object.values(CONTAINERS).map(c=>c.W))*1.1;
   const maxZ=Math.max(...Object.values(CONTAINERS).map(c=>c.H))*1.1;
   Plotly.newPlot('plot',traces,{
-    title:`컨테이너 적재 3D — ${packed}/${totalReq}박스 (${pct}%)`,
+    title:`컨테이너 적재 3D — ${totalPacked}/${totalReq}박스 (${pct}%)`,
     scene:{
       xaxis:{title:'Length(mm)',range:[0,sceneW]},
-      yaxis:{title:'Width(mm)'},zaxis:{title:'Height(mm)'},
+      yaxis:{title:'Width(mm)'},
+      zaxis:{title:'Height(mm)'},
       aspectmode:'manual',
       aspectratio:{x:1,y:maxY/sceneW,z:maxZ/sceneW},
       camera:{eye:{x:1.7,y:1.5,z:1.2}}
