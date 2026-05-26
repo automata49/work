@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
-<title>컨테이너 적재 3D 시뮬레이터_v2.0</title>
+<title>컨테이너 적재 3D 시뮬레이터_v3.0</title>
 <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
 <style>
 body{font-family:Arial,sans-serif;margin:20px;background:#f9f9f9;}
@@ -40,8 +40,8 @@ details summary{cursor:pointer;font-weight:bold;padding:4px 0;}
 </style>
 </head>
 <body>
-<h1>컨테이너 적재 3D 시뮬레이터 v2.0</h1>
-<p class="subtitle">품목별 구역 분리 · Layer-by-Layer(1단→2단→3단) 적재</p>
+<h1>컨테이너 적재 3D 시뮬레이터 v3.0</h1>
+<p class="subtitle">Extreme Point 알고리즘 · 연속 2품목 혼적 쌍 · 상단 공간 최대 활용</p>
 
 <div class="section">
   <h2>1. 사용할 컨테이너 추가</h2>
@@ -68,8 +68,9 @@ details summary{cursor:pointer;font-weight:bold;padding:4px 0;}
 <div class="section">
   <h2>2. 화물 박스 입력 및 수정</h2>
   <div class="info-banner">
-    <strong>박스당 무게가 무거운 품목부터</strong> 1단(z=0) 전체 → 2단 전체 → 3단 순서로 적재합니다.
-    품목별로 x구역이 분리되어 절대 섞이지 않습니다.
+    무게 내림차순으로 품목을 정렬한 뒤 <strong>연속 두 품목씩 혼적 쌍(P1·P2·P3…)</strong>을 구성합니다.
+    각 쌍 내에서 <strong>Extreme Point</strong> 방식으로 컨테이너 전 공간(상단 포함)을 최대한 채우며,
+    Extreme Point 집합은 모든 쌍이 공유하여 앞 쌍의 빈 공간을 다음 쌍이 채울 수 있습니다.
   </div>
   <label>박스 이름</label>
   <input type="text" id="boxName" placeholder="예: Cargo1">
@@ -112,10 +113,10 @@ details summary{cursor:pointer;font-weight:bold;padding:4px 0;}
 
 <div class="section">
   <div class="rule-banner">
-    📦 <strong>적재 순서:</strong>
-    ① 품목을 박스당 무게 내림차순 정렬 &nbsp;|&nbsp;
-    ② 각 품목은 <strong>1단(z=0) 바닥 전체 → 2단 → 3단</strong> 순으로 적재 &nbsp;|&nbsp;
-    ③ 품목 완료 후 x구역 이동 → 다음 품목 시작
+    📦 <strong>적재 방식:</strong>
+    ① 무게 내림차순 정렬 후 2품목씩 혼적 쌍 구성 &nbsp;|&nbsp;
+    ② 각 쌍은 <strong>Extreme Point</strong>로 전 공간 혼적 (상단까지 채움) &nbsp;|&nbsp;
+    ③ 다음 쌍은 남은 Extreme Point에서 이어서 적재
   </div>
   <button onclick="runSimulation()" style="font-size:20px;padding:15px 50px;">▶ 3D 시뮬레이션 실행</button>
 </div>
@@ -306,86 +307,133 @@ function getOrients(box){
   return o;
 }
 
-// ── 핵심 적재 엔진: Layer-by-Layer + Slot 분리 ──────────
+// ── Extreme Point 지원 함수 ──────────────────────────────
+function dedupEPs(eps){
+  const seen=new Set();
+  return eps.filter(ep=>{
+    const k=`${ep.x},${ep.y},${ep.z}`;
+    if(seen.has(k))return false;
+    seen.add(k);return true;
+  });
+}
+function filterValidEPs(eps,placed,L,W,H){
+  return eps.filter(ep=>{
+    if(ep.x>=L||ep.y>=W||ep.z>=H)return false;
+    for(const p of placed){
+      if(ep.x>=p.x&&ep.x<p.x+p.dx&&
+         ep.y>=p.y&&ep.y<p.y+p.dy&&
+         ep.z>=p.z&&ep.z<p.z+p.dz)return false;
+    }
+    return true;
+  });
+}
+// 박스 하단이 지지되는지 검사: z=0이면 바닥, 아니면 아래에 맞닿은 박스 필요
+function isSupported(x,y,z,dx,dy,placed){
+  if(z===0)return true;
+  for(const p of placed){
+    if(p.z+p.dz===z&&
+       p.x<x+dx&&p.x+p.dx>x&&
+       p.y<y+dy&&p.y+p.dy>y)return true;
+  }
+  return false;
+}
+
+// ── 핵심 적재 엔진: Extreme Point + 연속 2품목 혼적 ──────────
 //
-// 【적재 순서】
+// 【적재 방식】
 //  1. 품목을 박스당 무게 내림차순 정렬
-//  2. 각 품목마다:
-//     a. 사용 가능한 방향(orient) 중 컨테이너에 맞는 것 선택
-//     b. z=0(1단) 레이어 전체를 x·y 방향으로 채움
-//        → x: slotStart부터 +dx씩 증가
-//        → y: 0부터 +dy씩 증가
-//        → 이 레이어가 가득 차거나 수량 소진 시 다음 단계
-//     c. z=dz(2단) 레이어 전체를 같은 방식으로 채움
-//     d. z=2*dz(3단) ... 컨테이너 높이 H까지 반복
-//     e. 품목 완료 → slotEnd(이 품목 x 최댓값) → 다음 품목 slotStart
+//  2. 연속 두 품목씩 혼적 쌍(P1, P2, …) 구성
+//  3. Extreme Point 집합은 모든 쌍이 공유
+//     → 앞 쌍의 빈 공간(상단 포함)을 다음 쌍이 채울 수 있음
+//  4. 각 쌍 내에서: EP를 z↑·x↑·y↑ 순으로 탐색, 무거운 품목 우선 배치
+//  5. 지지 검사로 공중 부양 방지
 //
-// 【보장 사항】
-//  - 1단 바닥이 완성되기 전에 절대 2단으로 올라가지 않음
-//  - 품목별 x구역이 물리적으로 분리됨
-//  - 중량 제한 준수
-//
-function packContainer(container, remainingBoxes){
+function packContainer(container,remainingBoxes){
   const{L,W,H,maxKg}=container;
   const placed=[];
   let usedWeight=0;
   const placedByIdx={};
 
-  // 무게 내림차순 정렬
-  const sorted=[...remainingBoxes.map((b,i)=>({b,i}))]
+  // 무게 내림차순 정렬 (qty>0 인 품목만)
+  const sortedItems=[...remainingBoxes.map((b,i)=>({b,i}))]
+    .filter(s=>s.b.qty>0)
     .sort((a,b2)=>b2.b.weight-a.b.weight);
 
-  let slotStart=0;  // 이 품목의 x 시작점
+  if(!sortedItems.length)
+    return{packed:[],volPct:'0',weightUsed:0,weightPct:'0',placedByIdx:{}};
 
-  for(const{b:box,i:idx}of sorted){
-    if(!box.qty)continue;
-    if(usedWeight>=maxKg||slotStart>=L)break;
+  // 연속 2품목씩 쌍 구성
+  const pairs=[];
+  for(let i=0;i<sortedItems.length;i+=2)
+    pairs.push(sortedItems.slice(i,Math.min(i+2,sortedItems.length)));
 
-    // 이 박스에 적합한 방향 선택
-    // 우선순위: 컨테이너에 들어가는 방향 중
-    //   dz(높이) 가장 작은 것 → 단수를 최대로 활용
-    //   dy 가장 작은 것 → Width 방향 빈틈 최소화
-    const orients=getOrients(box).filter(o=>
-      o.dx<=L-slotStart && o.dy<=W && o.dz<=H
-    );
-    if(!orients.length)continue;
+  // EP 집합: 모든 쌍이 공유 (다음 쌍이 앞 쌍의 빈 공간 채움)
+  let eps=[{x:0,y:0,z:0}];
+  // 쌍별 잔여 수량 (packContainer 시작 시점 qty 기준)
+  const pairRems=pairs.map(pair=>pair.map(s=>s.b.qty));
 
-    // 선택 기준: dz 오름차순 → dy 오름차순 → dx 오름차순
-    orients.sort((a,b2)=>a.dz-b2.dz||a.dy-b2.dy||a.dx-b2.dx);
-    const{dx,dy,dz}=orients[0];
+  for(let pi=0;pi<pairs.length;pi++){
+    const pair=pairs[pi];
+    const pairRem=pairRems[pi];
 
-    let rem=box.qty;
-    let productMaxX=slotStart;
+    let progress=true;
+    while(progress&&pairRem.some(q=>q>0)&&usedWeight<maxKg){
+      progress=false;
 
-    // ── Layer-by-Layer: z(단) 우선 ──────────────────────
-    // z 레이어(1단→2단→3단) 순으로 순회
-    zLoop:
-    for(let cz=0; cz+dz<=H && rem>0 && usedWeight<maxKg; cz+=dz){
-      // 이 z 레이어에서 x·y 전체 채우기
-      for(let cx=slotStart; cx+dx<=L && rem>0 && usedWeight<maxKg; cx+=dx){
-        for(let cy=0; cy+dy<=W && rem>0 && usedWeight<maxKg; cy+=dy){
+      // EP: z 오름차순 → x 오름차순 → y 오름차순 (바닥·앞쪽 우선)
+      eps.sort((a,b)=>a.z-b.z||a.x-b.x||a.y-b.y);
 
-          // 충돌 검사 (다른 품목 박스와도)
-          const nx=cx,ny=cy,nz=cz;
-          let col=false;
-          for(const p of placed){
-            if(nx<p.x+p.dx&&nx+dx>p.x &&
-               ny<p.y+p.dy&&ny+dy>p.y &&
-               nz<p.z+p.dz&&nz+dz>p.z){col=true;break;}
+      let placedThis=false;
+      for(let ei=0;ei<eps.length&&!placedThis;ei++){
+        const ep=eps[ei];
+
+        // 무거운 품목(j=0) 먼저 시도
+        for(let j=0;j<pair.length&&!placedThis;j++){
+          if(pairRem[j]<=0)continue;
+          const{b:box,i:idx}=pair[j];
+          if(usedWeight+box.weight>maxKg)continue;
+
+          const orients=getOrients(box).filter(o=>
+            ep.x+o.dx<=L&&ep.y+o.dy<=W&&ep.z+o.dz<=H
+          );
+          // dz 작은 방향 우선 → 단수 최대 활용
+          orients.sort((a,b2)=>a.dz-b2.dz||a.dy-b2.dy||a.dx-b2.dx);
+
+          for(const{dx,dy,dz}of orients){
+            // 지지 검사
+            if(!isSupported(ep.x,ep.y,ep.z,dx,dy,placed))continue;
+
+            // 충돌 검사
+            let col=false;
+            for(const p of placed){
+              if(ep.x<p.x+p.dx&&ep.x+dx>p.x&&
+                 ep.y<p.y+p.dy&&ep.y+dy>p.y&&
+                 ep.z<p.z+p.dz&&ep.z+dz>p.z){col=true;break;}
+            }
+            if(col)continue;
+
+            // 배치
+            placed.push({x:ep.x,y:ep.y,z:ep.z,dx,dy,dz,
+              name:box.name,color:box.color,boxIdx:idx});
+            usedWeight+=box.weight;
+            pairRem[j]--;
+            placedByIdx[idx]=(placedByIdx[idx]||0)+1;
+
+            // 새 EP 추가 → 유효 EP만 남김 → 중복 제거 → 상한 500
+            const newEPs=[
+              {x:ep.x+dx,y:ep.y,z:ep.z},
+              {x:ep.x,y:ep.y+dy,z:ep.z},
+              {x:ep.x,y:ep.y,z:ep.z+dz}
+            ];
+            eps=dedupEPs(filterValidEPs([...eps,...newEPs],placed,L,W,H));
+            if(eps.length>500)eps=eps.slice(0,500);
+
+            progress=true;
+            placedThis=true;
           }
-          if(col)continue;
-
-          placed.push({x:cx,y:cy,z:cz,dx,dy,dz,
-            name:box.name,color:box.color,boxIdx:idx});
-          usedWeight+=box.weight;
-          placedByIdx[idx]=(placedByIdx[idx]||0)+1;
-          rem--;
-          if(cx+dx>productMaxX)productMaxX=cx+dx;
         }
       }
     }
-
-    if(productMaxX>slotStart)slotStart=productMaxX;
   }
 
   Object.keys(placedByIdx).forEach(i=>{remainingBoxes[+i].qty-=placedByIdx[+i];});
@@ -394,7 +442,7 @@ function packContainer(container, remainingBoxes){
     packed:placed,
     volPct:(100*usedVol/(L*W*H)).toFixed(1),
     weightUsed:usedWeight,
-    weightPct:maxKg>0?(100*usedWeight/maxKg).toFixed(1):"0",
+    weightPct:maxKg>0?(100*usedWeight/maxKg).toFixed(1):'0',
     placedByIdx
   };
 }
@@ -430,7 +478,7 @@ function runSimulation(){
   slots.forEach((cont,si)=>{
     const ci=CONTAINERS[cont.key];
     const r=packContainer({L:ci.L,W:ci.W,H:ci.H,maxKg:cont.maxKg},rem);
-    results.push({name:`${ci.name}#${si+1}`,key:cont.key,...r});
+    results.push({name:`${ci.name}#${si+1}`,key:cont.key,maxKg:cont.maxKg,...r});
     totalPacked+=r.packed.length;
 
     // 컨테이너 외곽
@@ -475,8 +523,8 @@ function runSimulation(){
     <div class="stat-card"><div class="label">미적재 박스</div>
       <div class="value" style="color:${totalUnp>0?'#dc3545':'#28a745'};">${totalUnp.toLocaleString()}개</div></div>
   </div>
-  <h3>품목별 적재 결과 <span style="font-size:13px;font-weight:normal;color:#555;">(무게 무거운 순 → 1단→2단→3단 순서로 적재)</span></h3>
-  <table><thead><tr><th>순서</th><th>색상</th><th>품목</th><th>무게(kg/개)</th>
+  <h3>품목별 적재 결과 <span style="font-size:13px;font-weight:normal;color:#555;">(무게 내림차순 · 연속 2품목 혼적쌍)</span></h3>
+  <table><thead><tr><th>순서</th><th>혼적쌍</th><th>색상</th><th>품목</th><th>무게(kg/개)</th>
     <th>요청</th><th>적재</th><th>미적재</th><th>적재율</th><th>상태</th></tr></thead><tbody>`;
 
   byW.forEach((b,rank)=>{
@@ -485,7 +533,10 @@ function runSimulation(){
     const badge=pkd===req?'<span class="badge full">완전 적재</span>':
                  pkd===0 ?'<span class="badge none">적재 실패</span>':
                            '<span class="badge partial">부분 적재</span>';
+    const pairNum=Math.floor(rank/2)+1;
+    const pairBg=pairNum%2===0?'#fff0e0':'#e8f0ff';
     html+=`<tr><td><strong>${rank+1}</strong></td>
+      <td><span class="badge" style="background:${pairBg};color:#333;border:1px solid #bbb;">P${pairNum}</span></td>
       <td><span class="color-swatch" style="background:${b.color}"></span></td>
       <td>${b.name}</td><td>${b.weight}kg</td>
       <td>${req}</td><td>${pkd}</td><td>${unp}</td><td>${p2}%</td><td>${badge}</td></tr>`;
@@ -503,7 +554,7 @@ function runSimulation(){
       .join(" &nbsp; ")||'<span style="color:#999;">(비어있음)</span>';
     const ci=CONTAINERS[r.key];
     html+=`<tr><td>${r.name}</td><td>${r.packed.length}</td><td>${r.volPct}%</td>
-      <td>${r.weightUsed.toFixed(0)}/${ci.defaultMaxKg.toLocaleString()}kg</td>
+      <td>${r.weightUsed.toFixed(0)}/${r.maxKg.toLocaleString()}kg</td>
       <td>${r.weightPct}%</td><td style="text-align:left;">${comp}</td></tr>`;
   });
   html+=`</tbody></table>`;
