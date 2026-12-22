@@ -60,6 +60,7 @@ details summary{cursor:pointer;font-weight:bold;padding:4px 0;}
   <input type="number" id="containerQty" value="1" min="1" style="width:80px;">
   <input type="number" id="containerMaxKg" value="" placeholder="최대 적재 중량(kg)" style="width:200px;">
   <button onclick="addContainers()">컨테이너 추가</button>
+  <p id="containerDimensions" aria-live="polite"></p>
   <table id="containerTable">
     <thead><tr><th>컨테이너</th><th>수량</th><th>최대 중량(kg)</th><th>작업</th></tr></thead>
     <tbody></tbody>
@@ -155,6 +156,16 @@ const PAL=[
 let containerList=[],boxes=[],editIdx=-1;
 
 // ── UI ───────────────────────────────────────────────────
+const containerSelect=document.getElementById("containerSelect");
+function showContainerDimensions(){
+  const {L,W,H}=CONTAINERS[containerSelect.value];
+  const dimensions=[L,W,H].map(mm=>mm.toLocaleString("ko-KR")).join(" × ");
+  document.getElementById("containerDimensions").textContent=
+    `적재함 내측 (길이 × 폭 × 높이): ${dimensions} mm`;
+}
+containerSelect.addEventListener("change",showContainerDimensions);
+showContainerDimensions();
+
 function addContainers(){
   const key=document.getElementById("containerSelect").value;
   const qty=parseInt(document.getElementById("containerQty").value)||1;
