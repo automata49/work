@@ -52,7 +52,8 @@ details summary{cursor:pointer;font-weight:bold;padding:4px 0;}
     <option value="45HC">45HC - 45ft High Cube</option>
     <option value="20RF">20RF - 20ft Reefer</option>
     <option value="40RF">40RF - 40ft Reefer HC</option>
-    <option value="24DR">24DR - 24ton Truck (EU)</option>
+    <option value="24DR">24DR - EU 표준 커튼 (DSV, 내고 2.70m)</option>
+    <option value="24MEGA">24MEGA - EU 메가 커튼 (DSV, 내고 2.94m)</option>
     <option value="53DR">53DR - 53ft Truck (US)</option>
     <option value="53RF">53RF - 53ft Reefer (US)</option>
   </select>
@@ -136,7 +137,11 @@ const CONTAINERS={
   "45HC":{name:"45ft High Cube", L:13556,W:2350,H:2698,defaultMaxKg:18000},
   "20RF":{name:"20ft Reefer",    L:5450, W:2260,H:2270,defaultMaxKg:15000},
   "40RF":{name:"40ft Reefer HC", L:11580,W:2286,H:2500,defaultMaxKg:18000},
-  "24DR":{name:"24ton Truck",    L:13400,W:2400,H:2600,defaultMaxKg:23000},
+  // DSV internal dimensions (mm). 24,000 kg is an editable dispatch planning limit.
+  // https://www.dsv.com/en/our-solutions/modes-of-transport/road-transport/trailer-sizes/curtain-trailer
+  "24DR":{name:"EU 표준 커튼", L:13620,W:2480,H:2700,defaultMaxKg:24000},
+  // https://www.dsv.com/en-gb/our-solutions/modes-of-transport/road-transport/trailer-sizes/mega-trailer
+  "24MEGA":{name:"EU 메가 커튼", L:13620,W:2480,H:2940,defaultMaxKg:24000},
   "53DR":{name:"53ft Truck",     L:16053,W:2553,H:2794,defaultMaxKg:20000},
   "53RF":{name:"53ft Reefer",    L:15697,W:2477,H:2616,defaultMaxKg:19500},
 };
