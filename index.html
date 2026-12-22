@@ -62,7 +62,7 @@ details summary{cursor:pointer;font-weight:bold;padding:4px 0;}
   <button onclick="addContainers()">컨테이너 추가</button>
   <p id="containerDimensions" aria-live="polite"></p>
   <table id="containerTable">
-    <thead><tr><th>컨테이너</th><th>수량</th><th>최대 중량(kg)</th><th>작업</th></tr></thead>
+    <thead><tr><th>컨테이너</th><th>내측 치수(mm)<br>길이 × 폭 × 높이</th><th>수량</th><th>최대 중량(kg)</th><th>작업</th></tr></thead>
     <tbody></tbody>
   </table>
 </div>
@@ -157,9 +157,11 @@ let containerList=[],boxes=[],editIdx=-1;
 
 // ── UI ───────────────────────────────────────────────────
 const containerSelect=document.getElementById("containerSelect");
+function formatDimensions({L,W,H}){
+  return [L,W,H].map(mm=>mm.toLocaleString("ko-KR")).join(" × ");
+}
 function showContainerDimensions(){
-  const {L,W,H}=CONTAINERS[containerSelect.value];
-  const dimensions=[L,W,H].map(mm=>mm.toLocaleString("ko-KR")).join(" × ");
+  const dimensions=formatDimensions(CONTAINERS[containerSelect.value]);
   document.getElementById("containerDimensions").textContent=
     `적재함 내측 (길이 × 폭 × 높이): ${dimensions} mm`;
 }
@@ -179,7 +181,8 @@ function renderCT(){
   const tb=document.querySelector("#containerTable tbody");tb.innerHTML="";
   containerList.forEach((c,i)=>{
     const tr=document.createElement("tr");
-    tr.innerHTML=`<td>${CONTAINERS[c.key].name}(${c.key})</td><td>${c.qty}</td>
+    tr.innerHTML=`<td>${CONTAINERS[c.key].name}(${c.key})</td>
+      <td>${formatDimensions(CONTAINERS[c.key])}</td><td>${c.qty}</td>
       <td>${c.maxKg.toLocaleString()}</td>
       <td><button class="del" onclick="rmCont(${i})">삭제</button></td>`;
     tb.appendChild(tr);
