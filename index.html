@@ -537,36 +537,37 @@ function buildResultWorkbook(summary, vehicles, items, results) {
   const sheet = workbook.addWorksheet("적재 결과", {pageSetup: {
     orientation: "landscape", paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0
   }});
-  [25,16,17,17,17,21,19,16,16,16,35].forEach((width,i) => {sheet.getColumn(i+1).width=width;});
-  function section(title) {
-    const row = sheet.addRow([title]);
-    sheet.mergeCells(row.number,1,row.number,11);
-    row.height = 23;
-    row.getCell(1).font = {bold:true,size:13,color:{argb:"FFFFFFFF"}};
-    row.getCell(1).fill = {type:"pattern",pattern:"solid",fgColor:{argb:"FF245477"}};
+  sheet.views = [{showGridLines:false}];
+  for (let i=1; i<=8; i++) sheet.getColumn(i).width=15;
+  function line(text, heading=false) {
+    const row=sheet.addRow([text]);
+    sheet.mergeCells(row.number,1,row.number,8);
+    row.height=heading ? 30 : Math.max(26, 20*Math.ceil(text.length/65));
+    const cell=row.getCell(1);
+    cell.alignment={vertical:"middle",wrapText:true,indent:1};
+    cell.font={name:"맑은 고딕",size:heading ? 14 : 11,bold:heading,
+      color:{argb:heading ? "FFFFFFFF" : "FF19344A"}};
+    if (heading) cell.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FF245477"}};
   }
-  function table(headers, rows, percentages) {
-    const header = sheet.addRow(headers);
-    header.font = {bold:true};
-    header.fill = {type:"pattern",pattern:"solid",fgColor:{argb:"FFE2ECF4"}};
-    for (const values of rows) {
-      const row = sheet.addRow(values);
-      percentages.forEach(column => {row.getCell(column).numFmt="0.0%";});
-    }
-    sheet.addRow([]);
+  const num=value=>value.toLocaleString("ko-KR",{maximumFractionDigits:6});
+  const pct=value=>num(Math.round(value*1000)/10)+"%";
+  const size=(l,w,h)=>[l,w,h].map(num).join(" × ")+" mm";
+  const [count,requested,loaded,remaining,rate]=summary;
+  line("적재 시뮬레이션 결과",true);
+  line(`• 출하 결과   차량 ${num(count)}대 · 요청 ${num(requested)}개 중 ${num(loaded)}개 적재 (${pct(rate)}) · 미적재 ${num(remaining)}개`);
+  for (const [name,l,w,h,weight,req,packed,left] of items) {
+    const quantities=items.length>1 ? ` · 적재 ${num(packed)}/${num(req)}개 · 미적재 ${num(left)}개` : "";
+    line(`• 화물   ${name} · ${size(l,w,h)} · 개당 ${num(weight)} kg${quantities}`);
   }
-  section("적재 시뮬레이션 결과");
-  table(["차량·컨테이너 수","요청 수량","적재 수량","미적재 수량","수량 적재율"],[summary],[5]);
-  section("차량 제원 및 적재 결과");
-  table(["차량·컨테이너","차종 코드","내측 길이(mm)","내측 폭(mm)","내측 높이(mm)","최대 적재중량(kg)",
-    "적재 중량(kg)","적재 수량","중량 활용률","체적 활용률","적재 품목 및 수량"],vehicles,[9,10]);
-  section("화물 제원 및 적재 결과");
-  table(["품목","길이(mm)","폭(mm)","높이(mm)","개당 중량(kg)","요청 수량","적재 수량","미적재 수량","수량 적재율"],items,[9]);
-  for (const result of results) {
-    section("3D 적재 배치 · " + result.name);
+  for (const [index,result] of results.entries()) {
+    const [name,,l,w,h,limit,used,packed,weightRate,volumeRate,contents]=vehicles[index];
+    line(`• 차량   ${name} · 내측(길이 × 폭 × 높이) ${size(l,w,h)}`);
+    line(`• 중량   ${num(used)} / ${num(limit)} kg (${pct(weightRate)}) · 잔여 ${num(limit-used)} kg · 체적 활용률 ${pct(volumeRate)}`);
+    if (vehicles.length>1 || items.length>1) line(`• 차량별 적재   ${num(packed)}개 · ${contents || "빈 차량"}`);
+    line("3D 적재 배치 · " + name,true);
     const start = sheet.lastRow.number;
     const image = workbook.addImage({base64:vehicleImage(result),extension:"png"});
-    sheet.addImage(image,{tl:{col:0,row:start},br:{col:6.7,row:start+14},editAs:"oneCell"});
+    sheet.addImage(image,{tl:{col:0,row:start},br:{col:8,row:start+15},editAs:"oneCell"});
     for (let i=1;i<=15;i++) sheet.getRow(start+i).height=16;
   }
   return workbook;
