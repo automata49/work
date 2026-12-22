@@ -38,6 +38,8 @@ details summary{cursor:pointer;font-weight:bold;padding:4px 0;}
 .badge.none{background:#f8d7da;color:#721c24;}
 .info-banner{background:#e7f3ff;border-left:4px solid #2196F3;padding:10px 14px;margin-bottom:15px;border-radius:4px;color:#0d47a1;font-size:14px;}
 .rule-banner{background:#f0fdf4;border-left:4px solid #22c55e;padding:10px 14px;margin-bottom:15px;border-radius:4px;color:#14532d;font-size:14px;}
+.download-results { background:#167445; }
+.download-results:disabled { background:#63736b; cursor:default; }
 </style>
 </head>
 <body>
@@ -122,11 +124,13 @@ details summary{cursor:pointer;font-weight:bold;padding:4px 0;}
     ③ 다음 쌍은 남은 Extreme Point에서 이어서 적재
   </div>
   <button onclick="runSimulation()" style="font-size:20px;padding:15px 50px;">▶ 3D 시뮬레이션 실행</button>
+  <button class="download-results" type="button" disabled>결과 엑셀 다운로드 (.xlsx)</button>
+  <span id="exportHint">시뮬레이션 실행 후 다운로드할 수 있습니다.</span>
 </div>
 
 <div class="section" id="result">
   <h2>시뮬레이션 결과</h2>
-  <button id="downloadResults" type="button">결과 엑셀 다운로드 (.xlsx)</button>
+  <button class="download-results" id="downloadResults" type="button">결과 엑셀 다운로드 (.xlsx)</button>
   <div id="summary"></div>
   <div id="plot"></div>
 </div>
@@ -484,32 +488,94 @@ function edgeTrace(x0,y0,z0,dx,dy,dz,name){
 }
 
 // ── 시뮬레이션 실행 ──────────────────────────────────────
-function buildResultWorkbook(summary, vehicles, items) {
-  const workbook = new ExcelJS.Workbook();
-  function addSheet(name, headers, rows, widths, percentages = []) {
-    const sheet = workbook.addWorksheet(name, {views: [{state: "frozen", ySplit: 1}]});
-    sheet.columns = headers.map((header, i) => ({header, width: widths[i]}));
-    sheet.addRows(rows);
-    sheet.getRow(1).font = {bold: true, color: {argb: "FFFFFFFF"}};
-    sheet.getRow(1).fill = {type: "pattern", pattern: "solid", fgColor: {argb: "FF245477"}};
-    percentages.forEach(column => { sheet.getColumn(column).numFmt = "0.0%"; });
-    sheet.autoFilter = {from: {row: 1, column: 1}, to: {row: 1, column: headers.length}};
+function vehicleImage(result) {
+  const {L,W,H} = CONTAINERS[result.key];
+  const canvas = document.createElement("canvas");
+  canvas.width = 1100;
+  canvas.height = 400;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "white";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  const scale = Math.min(1030/(L + 0.60*W), 345/(H + 0.58*W + 0.12*L));
+  function project(x,y,z) {
+    return [35 + scale*(x + 0.60*(W-y)), 375 - scale*(z + 0.58*(W-y) + 0.12*(L-x))];
   }
-  addSheet("결과 요약", ["차량·컨테이너 수", "요청 수량", "적재 수량", "미적재 수량", "수량 적재율"],
-    [summary], [23, 16, 16, 17, 18], [5]);
-  addSheet("차량별 결과", ["차량·컨테이너", "차종 코드", "내측 길이(mm)", "내측 폭(mm)", "내측 높이(mm)",
-    "최대 적재중량(kg)", "적재 중량(kg)", "적재 수량", "중량 활용률", "체적 활용률", "적재 품목 및 수량"],
-    vehicles, [26, 14, 18, 17, 18, 23, 20, 14, 17, 17, 46], [9, 10]);
-  addSheet("품목별 결과", ["품목", "길이(mm)", "폭(mm)", "높이(mm)", "개당 중량(kg)", "요청 수량",
-    "적재 수량", "미적재 수량", "수량 적재율"], items, [30, 16, 16, 16, 20, 16, 16, 17, 18], [9]);
-  return workbook;
+  function face(points, fill, stroke) {
+    ctx.beginPath();
+    points.forEach(([x,y,z], i) => {
+      const [u,v] = project(x,y,z);
+      if (i === 0) ctx.moveTo(u,v); else ctx.lineTo(u,v);
+    });
+    ctx.closePath();
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    ctx.strokeStyle = stroke;
+    ctx.stroke();
+  }
+  const outline = "#8396a5";
+  face([[0,0,0],[L,0,0],[L,W,0],[0,W,0]], "#edf2f5", outline);
+  face([[0,0,0],[L,0,0],[L,0,H],[0,0,H]], null, outline);
+  face([[0,0,0],[0,W,0],[0,W,H],[0,0,H]], null, outline);
+  const blocks = [...result.packed].sort((a,b) => a.z-b.z || a.y-b.y || a.x-b.x);
+  for (const {x,y,z,dx,dy,dz,color} of blocks) {
+    const X=x+dx, Y=y+dy, Z=z+dz;
+    const side=[[x,Y,z],[X,Y,z],[X,Y,Z],[x,Y,Z]];
+    const end=[[X,y,z],[X,Y,z],[X,Y,Z],[X,y,Z]];
+    const top=[[x,y,Z],[X,y,Z],[X,Y,Z],[x,Y,Z]];
+    face(side,color,"#475569");
+    face(end,color,"#475569");
+    face(end,"rgba(0,0,0,.18)","#475569");
+    face(top,color,"#475569");
+    face(top,"rgba(255,255,255,.22)","#475569");
+  }
+  ctx.setLineDash([5,5]);
+  face([[0,0,H],[L,0,H],[L,W,H],[0,W,H]],null,outline);
+  return canvas.toDataURL("image/png");
 }
 
-async function downloadResults(summary, vehicles, items) {
-  const button = document.getElementById("downloadResults");
-  button.disabled = true;
+function buildResultWorkbook(summary, vehicles, items, results) {
+  const workbook = new ExcelJS.Workbook();
+  const sheet = workbook.addWorksheet("적재 결과", {pageSetup: {
+    orientation: "landscape", paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0
+  }});
+  [25,16,17,17,17,21,19,16,16,16,35].forEach((width,i) => {sheet.getColumn(i+1).width=width;});
+  function section(title) {
+    const row = sheet.addRow([title]);
+    sheet.mergeCells(row.number,1,row.number,11);
+    row.height = 23;
+    row.getCell(1).font = {bold:true,size:13,color:{argb:"FFFFFFFF"}};
+    row.getCell(1).fill = {type:"pattern",pattern:"solid",fgColor:{argb:"FF245477"}};
+  }
+  function table(headers, rows, percentages) {
+    const header = sheet.addRow(headers);
+    header.font = {bold:true};
+    header.fill = {type:"pattern",pattern:"solid",fgColor:{argb:"FFE2ECF4"}};
+    for (const values of rows) {
+      const row = sheet.addRow(values);
+      percentages.forEach(column => {row.getCell(column).numFmt="0.0%";});
+    }
+    sheet.addRow([]);
+  }
+  section("적재 시뮬레이션 결과");
+  table(["차량·컨테이너 수","요청 수량","적재 수량","미적재 수량","수량 적재율"],[summary],[5]);
+  section("차량 제원 및 적재 결과");
+  table(["차량·컨테이너","차종 코드","내측 길이(mm)","내측 폭(mm)","내측 높이(mm)","최대 적재중량(kg)",
+    "적재 중량(kg)","적재 수량","중량 활용률","체적 활용률","적재 품목 및 수량"],vehicles,[9,10]);
+  section("화물 제원 및 적재 결과");
+  table(["품목","길이(mm)","폭(mm)","높이(mm)","개당 중량(kg)","요청 수량","적재 수량","미적재 수량","수량 적재율"],items,[9]);
+  for (const result of results) {
+    section("3D 적재 배치 · " + result.name);
+    const start = sheet.lastRow.number;
+    const image = workbook.addImage({base64:vehicleImage(result),extension:"png"});
+    sheet.addImage(image,{tl:{col:0,row:start},br:{col:6.7,row:start+14},editAs:"oneCell"});
+    for (let i=1;i<=15;i++) sheet.getRow(start+i).height=16;
+  }
+  return workbook;
+}
+async function downloadResults(summary, vehicles, items, results) {
+  const buttons = document.querySelectorAll(".download-results");
+  buttons.forEach(button => {button.disabled = true;});
   try {
-    const workbook = buildResultWorkbook(summary, vehicles, items);
+    const workbook = buildResultWorkbook(summary, vehicles, items, results);
     const data = await workbook.xlsx.writeBuffer();
     const blob = new Blob([data], {type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
     const url = URL.createObjectURL(blob);
@@ -524,7 +590,7 @@ async function downloadResults(summary, vehicles, items) {
     console.error(error);
     alert("엑셀 파일을 생성하지 못했습니다. 네트워크 연결을 확인하고 다시 시도해주세요.");
   } finally {
-    button.disabled = false;
+    buttons.forEach(button => {button.disabled = false;});
   }
 }
 
@@ -638,7 +704,11 @@ function runSimulation(){
     const requested = initQty[b.oi], remaining = rem[b.oi].qty, loaded = requested - remaining;
     return [b.name, b.l, b.w, b.h, b.weight, requested, loaded, remaining, requested ? loaded / requested : 0];
   });
-  document.getElementById("downloadResults").onclick = () => downloadResults(summaryRow, vehicleRows, itemRows);
+  document.getElementById("exportHint").hidden = true;
+  document.querySelectorAll(".download-results").forEach(button => {
+    button.disabled = false;
+    button.onclick = () => downloadResults(summaryRow, vehicleRows, itemRows, results);
+  });
   document.getElementById("summary").innerHTML=html;
   document.getElementById("result").style.display="block";
 
